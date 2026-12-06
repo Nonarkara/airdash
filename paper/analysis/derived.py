@@ -3,11 +3,13 @@
 import json, os
 from common import OUT, save
 
-def L(n): return json.load(open(os.path.join(OUT, n)))
+def L(n):
+    with open(os.path.join(OUT, n), encoding='utf-8') as source:
+        return json.load(source)
 
 def run():
-    a1, a2, a4, a5, a7, a8, a9, a10 = (L(f) for f in ('a1_network.json', 'a2_reliability.json', 'a4_forecast.json', 'a5_cameras.json', 'a7_burnscars.json',
-                                                      'a8_fire_transport.json', 'a9_coordination.json', 'a10_alerts_enso_system.json'))
+    a1, a2, a4, a5, a7, a8, a9 = (L(f) for f in ('a1_network.json', 'a2_reliability.json', 'a4_forecast.json', 'a5_cameras.json', 'a7_burnscars.json',
+                                                      'a8_fire_transport.json', 'a9_coordination.json'))
     ct = a9['category_agreement']['cross_tab']
     off = {k: v for k, v in ct.items() if k.split('->')[0] != k.split('->')[1]}
     cleanest = sum(v for k, v in off.items() if set(k.split('->')) == {'0', '1'})
@@ -35,8 +37,6 @@ def run():
         'judged_share': (sc['unchanged'] + sc['possible-haze']) / total,
         'frames_total': total,
         'pcd_only_above_37_5': a9['above_37.5']['pcd'],
-        'gistda_alert_never_exceeded': a10['alerts']['gistda_pm25']['day_mean_gt37_5']['n'] - a10['alerts']['gistda_pm25']['day_mean_gt37_5']['k'],
-        'air4thai_not_exceeded': a10['alerts']['air4thai']['day_mean_gt37_5']['n'] - a10['alerts']['air4thai']['day_mean_gt37_5']['k'],
         'collector_gaps_gt6h_n': len(a2['collector_gaps_gt6h']),
         'longest_gap_h': max(g['minutes'] for g in a2['collector_gaps_gt6h']) / 60,
         'top_station_neighbor_median': nb['neighbor_median'], 'top_station_neighbors': nb['neighbors'],

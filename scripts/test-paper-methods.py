@@ -11,6 +11,7 @@ def module(name, path):
 
 build = module('paper_build', ROOT / 'paper' / 'build.py')
 a10 = module('a10', ROOT / 'paper' / 'analysis' / 'a10_alerts_enso_system.py')
+derived = module('paper_derived', ROOT / 'paper' / 'analysis' / 'derived.py')
 
 class PaperMethods(unittest.TestCase):
     def test_missing_and_nonfinite_values_fail(self):
@@ -22,6 +23,13 @@ class PaperMethods(unittest.TestCase):
         refs = {'r': {'title': 'Fixture', 'year': 2026}}
         with self.assertRaises(SystemExit): build.bibliography(r'\citep{r}', refs, {'r': {'verified': False}})
         self.assertIn(r'\bibitem{r}', build.bibliography(r'\citep{r}', refs, {'r': {'verified': True}})[0])
+
+    def test_corrected_frozen_summaries_rebuild_derived_values(self):
+        expected = json.loads((ROOT / 'paper' / 'data' / 'derived.json').read_text())
+        # Published JSON retains the pre-correction counts for traceability.
+        expected.pop('gistda_alert_never_exceeded', None)
+        expected.pop('air4thai_not_exceeded', None)
+        self.assertEqual(derived.run(), expected)
 
     def test_missing_daily_outcomes_are_not_nonhits(self):
         class DB:
