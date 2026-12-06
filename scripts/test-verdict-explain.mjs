@@ -94,7 +94,14 @@ const base = { province_th: 'ทดสอบ', province_en: 'Test', province_cod
     unknown.head_en === 'Current PM2.5 unavailable' && unknown.head_th === 'ยังไม่มีค่าฝุ่นปัจจุบัน')
   const ict = new Date(Date.now() + 7 * 3600000 - 60000).toISOString().slice(0, 19)
   const current = provinceVerdict(null, null, [{ ...near, obs_time: ict }])
-  check('recent nearby ICT measurement can support action now', current.data_available && current.window?.hours === 0)
+  check('recent nearby ICT measurement supports a very high latest PM label and immediate action',
+    current.data_available && current.window?.hours === 0 && current.head_en === 'Very high latest PM2.5')
+  const mixed = provinceVerdict({ band: 'high', pm25: 23, pm25_fc_48h: 90 })
+  check('high composite with low current PM keeps precautions and the model window',
+    mixed.level === 'danger' && mixed.data_available &&
+    mixed.head_th === 'คะแนนเฝ้าระวังสูง' && mixed.head_en === 'High watch score' &&
+    mixed.window?.hours === 48 && mixed.reasons.some((r) => r.en.includes('CAMS')) &&
+    mixed.action_en.includes('Prepare a cleaner-air room'))
   const future = provinceVerdict(null, null, [{ ...near, obs_time: new Date(Date.now() + 3600000).toISOString() }])
   check('future station timestamp cannot support a current verdict', !future.data_available && future.window === null)
   const partial = nationalVerdict({ national: { band: 'normal' }, provinces: [{ pm25: 7 }, { pm25: null }] })

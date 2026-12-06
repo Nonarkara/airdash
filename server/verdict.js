@@ -244,13 +244,20 @@ export function provinceVerdict(p, sat = null, near = null) {
   if (p?.band === 'high' || (pm25 ?? 0) >= PM_VERY_UNHEALTHY || nearestVeryBad) level = 'danger'
   if (!hasCurrentAir && level === 'safe') level = 'watch'
 
+  const latestPm = Math.max(pm25 ?? 0, nearestVeryBad?.pm25 ?? nearestBad?.pm25 ?? 0)
+  const compositeHigh = level === 'danger' && latestPm < PM_VERY_UNHEALTHY
   const HEAD = {
     safe:    { th: 'วันนี้อากาศดี', en: 'Good air today' },
     watch:   { th: 'เฝ้าระวังฝุ่น', en: 'Keep watch' },
     prepare: { th: 'ควรป้องกันตัว', en: 'Protect yourself' },
-    danger:  { th: 'ฝุ่นระดับวิกฤต', en: 'Critical dust level' },
+    danger:  compositeHigh
+      ? { th: 'คะแนนเฝ้าระวังสูง', en: 'High watch score' }
+      : { th: 'ค่าฝุ่น PM2.5 ล่าสุดสูงมาก', en: 'Very high latest PM2.5' },
   }[level]
-  const latestPm = Math.max(pm25 ?? 0, nearestVeryBad?.pm25 ?? nearestBad?.pm25 ?? 0)
+  const action = compositeHigh
+    ? { th: 'เตรียมห้องอากาศสะอาดและตรวจค่าฝุ่นในพื้นที่ก่อนทำกิจกรรมกลางแจ้ง',
+        en: 'Prepare a cleaner-air room and check local PM2.5 before outdoor activity' }
+    : ACTIONS[level]
 
   return {
     level,
@@ -263,8 +270,8 @@ export function provinceVerdict(p, sat = null, near = null) {
     // directly — bump both together if this ever changes again.
     reasons: reasons.slice(0, 5),
     window: threatWindow(latestPm, fc48),
-    action_th: ACTIONS[level].th, action_en: ACTIONS[level].en,
-    checklist: CHECKLIST[level],
+    action_th: action.th, action_en: action.en,
+    checklist: CHECKLIST[compositeHigh ? 'prepare' : level],
     disclaimer_th: DISCLAIMER.th,
     disclaimer_en: DISCLAIMER.en,
   }
