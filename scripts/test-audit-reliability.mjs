@@ -11,6 +11,7 @@ import { openDb } from '../server/db.js'
 import { createTelegramBroadcaster, notifySubscribersForAlert, tickTelegramPush } from '../server/telegramPush.js'
 import { notifySubscribersForAlert as notifyLine, tickLinePush } from '../server/linePush.js'
 import { createLine } from '../server/line.js'
+import { forecastWarnings, raiseForecastWarnings } from '../server/forecastAlerts.js'
 
 let passed = 0
 const test = async (name, fn) => { await fn(); passed++; console.log('PASS', name) }
@@ -464,6 +465,31 @@ await test('LINE and Telegram bilingual broadcasts preserve AQI and PM2.5 as sep
       assert.match(messages[lang], /88 µg\/m³/)
     }
   }
+})
+
+await test('batched LINE and Telegram forecasts retain both model horizons in Thai and English', () => {
+  const db = { kvGet: () => null }
+  const items = []
+  const forecast = forecastWarnings([{
+    code: '50', province_th: 'เชียงใหม่', province_en: 'Chiang Mai <fixture>', tomorrow: 40, dayAfter: 90,
+  }])
+  raiseForecastWarnings({ raise(alert) {
+    items.push({ ...alert, province_th: alert.station.province_th, province_en: alert.station.province_en })
+    return true
+  } }, forecast)
+  const line = createLine(db).buildBroadcast(items)
+  const telegram = createTelegramBroadcaster(db).buildBroadcast(items)
+  for (const messages of [line, telegram]) {
+    assert.match(messages.en, /PM2.5 forecast/)
+    assert.match(messages.en, /forecast to reach ~40 µg\/m³ tomorrow/)
+    assert.match(messages.en, /model projects ~90 µg\/m³ the following day/)
+    assert.doesNotMatch(messages.en, /Hazardous \(level 3\)/)
+    assert.match(messages.th, /พยากรณ์ PM2.5/)
+    assert.match(messages.th, /พรุ่งนี้จะสูงถึง ~40 µg\/m³/)
+    assert.match(messages.th, /มะรืนนี้คาดว่าสูงถึง ~90 µg\/m³/)
+    assert.doesNotMatch(messages.th, /อันตราย \(ระดับ 3\)/)
+  }
+  assert.match(telegram.en, /Chiang Mai &lt;fixture&gt;/)
 })
 
 await test('filtered requests cannot poison or consume canonical outage mirrors', async () => {

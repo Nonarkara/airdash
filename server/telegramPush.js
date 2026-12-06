@@ -446,19 +446,25 @@ function buildBroadcast(alerts) {
     }
     const deduped = [...byProv.values()].sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
 
-    const thHead = (BROADCAST_HEADERS.th[g.severity] ?? BROADCAST_HEADERS.th[2])[g.rule]
-      ?? BROADCAST_HEADERS.th[g.severity ?? 2].default
-    const enHead = (BROADCAST_HEADERS.en[g.severity] ?? BROADCAST_HEADERS.en[2])[g.rule]
-      ?? BROADCAST_HEADERS.en[g.severity ?? 2].default
+    const forecast = g.rule === 'pm25_forecast'
+    const thHeaders = BROADCAST_HEADERS.th[g.severity] ?? BROADCAST_HEADERS.th[2]
+    const enHeaders = BROADCAST_HEADERS.en[g.severity] ?? BROADCAST_HEADERS.en[2]
+    const thHead = forecast ? '<b>พยากรณ์ PM2.5</b>' : (thHeaders[g.rule] ?? thHeaders.default)
+    const enHead = forecast ? '<b>PM2.5 forecast</b>' : (enHeaders[g.rule] ?? enHeaders.default)
     out.th.push(thHead)
     out.en.push(enHead)
 
     const shown = deduped.slice(0, BROADCAST_MAX_LINES)
     const overflow = deduped.length - shown.length
     for (const item of shown) {
-      const provTh = item.province_th ? `จ.${escapeHtml(item.province_th)}` : (item.station_name_th ?? '—')
+      const provTh = item.province_th ? `จ.${escapeHtml(item.province_th)}` : escapeHtml(item.station_name_th ?? '—')
       const provEn = escapeHtml(item.province_en || item.province_th || item.station_name_en || '—')
-      if (item.value != null) {
+      if (forecast) {
+        const evidenceTh = item.message_th?.split?.(' — ', 1)[0]
+        const evidenceEn = item.message_en?.split?.(' — ', 1)[0]
+        out.th.push(`• ${evidenceTh ? escapeHtml(evidenceTh) : provTh}`)
+        out.en.push(`• ${evidenceEn ? escapeHtml(evidenceEn) : provEn}`)
+      } else if (item.value != null) {
         const value = Math.round(item.value)
         const reading = item.metric === 'aqi' || item.rule === 'aqi_level' ? `AQI ${value}` : `${value} µg/m³`
         out.th.push(`• <b>${provTh}</b> · ${reading}`)
