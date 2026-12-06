@@ -361,7 +361,14 @@ function renderTicker(snap) {
   if (!snap) return
   const lang = store.lang
   const bits = []
-  for (const a of (snap.alerts ?? []).slice(0, 6)) {
+  // The Alerts pane retains the ledger. The live strip only shows recent
+  // warnings and never turns a station's improvement into outdoor advice.
+  const now = Date.now()
+  const recentWarnings = (snap.alerts ?? []).filter(a => {
+    const age = now - Date.parse(a.ts)
+    return a.rule !== 'pm25_all_clear' && age >= -5 * 60_000 && age <= 24 * 3600_000
+  })
+  for (const a of recentWarnings.slice(0, 6)) {
     bits.push(`⚠ ${lang === 'th' ? a.message_th : (a.message_en ?? a.message_th)}`)
   }
   const worst = snap.risk?.national?.worstPm25

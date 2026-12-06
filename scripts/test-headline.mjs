@@ -1,3 +1,5 @@
+import { readFileSync as readTickerSource } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 // The top-bar headline speaks the measured PM2.5 in Thai AQI words.
 //
 // WHY THIS GUARD EXISTS
@@ -48,6 +50,30 @@ check('the story banner no longer turns red on any 24-h alert', !/\/api\/alerts/
 check('the story screen still flags elevated and high PM2.5', /p\.pm25 > 37\.5/.test(strip) && /p\.pm25 > 75/.test(strip))
 check('Thai and English header and story wording describe a watch line', [header, strip].every((s) =>
   s.includes('เส้นเฝ้าระวัง') && s.includes('watch line') && !/เกินมาตรฐาน|above the Thai.*standard/.test(s)))
+
+const mainSource = readTickerSource(new URL('../public/js/main.js', import.meta.url), 'utf8')
+const tickerBody = mainSource.slice(mainSource.indexOf('function renderTicker('), mainSource.indexOf('// About overlay'))
+const current = Date.now()
+for (const lang of ['th', 'en']) {
+  const shown = []
+  const event = (rule, age, key) => ({
+    rule, ts: new Date(current - age).toISOString(), message_th: key + '-th', message_en: key + '-en',
+  })
+  const snap = { alerts: [
+    event('pm25_all_clear', 60_000, 'legacy-clear'),
+    event('pm25_level', 25 * 3600_000, 'old'),
+    event('pm25_level', -10 * 60_000, 'future'),
+    event('pm25_forecast', 60_000, 'new'),
+  ] }
+  runInNewContext(tickerBody + '\nrenderTicker(snap)', {
+    snap, store: { lang }, document: {
+      getElementById: () => ({ replaceChildren: (...nodes) => shown.push(...nodes.map(n => n.textContent)) }),
+      createElement: () => ({}),
+    },
+  })
+  check(`ticker ${lang} keeps the recent warning and leaves old, future and improvement events in the ledger`,
+    shown.length === 1 && shown[0].includes(`new-${lang}`) && snap.alerts.length === 4)
+}
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
