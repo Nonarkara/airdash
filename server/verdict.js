@@ -271,7 +271,8 @@ export function provinceVerdict(p, sat = null, near = null) {
     reasons: reasons.slice(0, 5),
     window: threatWindow(latestPm, fc48),
     action_th: action.th, action_en: action.en,
-    checklist: CHECKLIST[compositeHigh ? 'prepare' : level],
+    // A high composite alone calls for monitoring and preparation.
+    checklist: CHECKLIST[compositeHigh ? 'watch' : level],
     disclaimer_th: DISCLAIMER.th,
     disclaimer_en: DISCLAIMER.en,
   }

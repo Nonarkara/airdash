@@ -102,6 +102,9 @@ const base = { province_th: 'ทดสอบ', province_en: 'Test', province_cod
     mixed.head_th === 'คะแนนเฝ้าระวังสูง' && mixed.head_en === 'High watch score' &&
     mixed.window?.hours === 48 && mixed.reasons.some((r) => r.en.includes('CAMS')) &&
     mixed.action_en.includes('Prepare a cleaner-air room'))
+  check('high composite alone prepares schools rather than ordering a suspension',
+    mixed.checklist.some((item) => item.en.includes('prepare outdoor-activity limits') && item.th.includes('เตรียมงดกิจกรรมกลางแจ้ง')) &&
+    !mixed.checklist.some((item) => item.en.startsWith('Order') || item.th.startsWith('สั่งงด')))
   const future = provinceVerdict(null, null, [{ ...near, obs_time: new Date(Date.now() + 3600000).toISOString() }])
   check('future station timestamp cannot support a current verdict', !future.data_available && future.window === null)
   const partial = nationalVerdict({ national: { band: 'normal' }, provinces: [{ pm25: 7 }, { pm25: null }] })
