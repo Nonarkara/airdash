@@ -133,10 +133,17 @@ copy the chosen snapshot back over `data/airdash.db` (remove any stale
 `data/airdash.db-wal`/`-shm` first), then start it again
 (`launchctl load ~/Library/LaunchAgents/com.airdash.server.plist`).
 
-**Known gap:** the external drive is separate from the boot disk but remains
-attached to the same machine/site. Offsite sync is not configured. A real second
-backend is also not configured; an edge mirror is stale read availability, not
-live failover.
+The daily `com.airdash.offsite` job encrypts the verified hot snapshot with
+age and uploads it to R2 at 03:50 Bangkok. Verify the receipt in
+`logs/offsite.log`. For a restore drill, use the installed Wrangler CLI to
+download a known completed object to protected scratch, decrypt with the
+existing recovery identity, decompress, and run SQLite `quick_check`. Match
+the restored bytes to the external snapshot when both copies exist. An upload
+receipt alone does not verify recovery.
+
+The hot snapshot has its own retention window. The shared long-term archive
+requires separate recovery evidence. A second live backend is unconfigured
+and the edge mirror serves only supported cached reads.
 
 ### Archive availability monitoring
 

@@ -6,7 +6,7 @@ volume. One database, both systems, nothing ever deleted.
 - **Database:** `/Volumes/Data/dash-archive/dash-archive.db` (SQLite, WAL)
 - **Log:** `/Volumes/Data/dash-archive/archive.log`
 - **Script:** `ops/archive-longterm.mjs`
-- **Schedule:** `ops/com.dash.archive.plist` — 02:00, 08:00, 14:00, 20:00
+- **Schedule:** `ops/com.dash.archive.plist` — 02:00, 05:00, 11:00, 15:00 Bangkok
 
 ## Why it exists
 
