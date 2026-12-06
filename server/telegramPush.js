@@ -71,7 +71,8 @@ const BAND_HEADLINE = {
 // command are rendered in the same language so the user always knows
 // how to opt out.
 export function buildMessage(province_th, province_en, band, score, lang = 'th') {
-  const safeBand = BAND_HEADLINE[lang]?.[band] ? band : 'watch'
+  lang = lang === 'en' ? 'en' : 'th'
+  const safeBand = BAND_HEADLINE[lang][band] ? band : 'watch'
   const head = BAND_HEADLINE[lang][safeBand]
   const pTh = province_th || (lang === 'en' ? 'Thailand' : 'ประเทศไทย')
   const pEn = province_en || pTh
@@ -109,27 +110,26 @@ export function isDeadChat(err) {
   return /chat not found|user is deactivated/i.test(String(err?.message ?? ''))
 }
 
-// Reassuring all-clear message — sent when a station's PM2.5 falls back
-// below 25 µg/m³ sustained (rule pm25_all_clear in alerts.js). Deliberately
-// NOT the danger template: the user who got a red push should hear the
-// good news in a calm voice. Profile-agnostic bilingual copy.
-export function buildAllClearMessage(province_th, province_en, lang = 'th') {
-  const pTh = province_th || (lang === 'en' ? 'Thailand' : 'ประเทศไทย')
-  const pEn = province_en || pTh
-  const display = lang === 'en' ? pEn : pTh
-  const provinceLabel = lang === 'en' ? 'Province' : 'จังหวัด'
-  const body = lang === 'en'
-    ? 'PM2.5 is back below 25 µg/m³ and holding — the air has cleared. Safe to go out and enjoy the day.'
-    : 'PM2.5 ลดลงต่ำกว่า 25 µg/m³ ต่อเนื่องแล้ว — อากาศดีขึ้นแล้ว ออกไปข้างนอก ใช้ชีวิตได้ตามปกติ'
-  const liveLabel = lang === 'en' ? 'Live: https://air.nonarkara.org' : 'ดูสด: https://air.nonarkara.org'
-  const stopLabel = lang === 'en' ? '/stop to unsubscribe' : '/stop เพื่อยกเลิก'
-  return (
-    `✅ <b>${lang === 'en' ? 'Air has cleared' : 'อากาศดีขึ้นแล้ว'}</b>\n` +
-    `${provinceLabel}: <b>${escapeHtml(display)}</b>\n` +
-    `${body}\n\n` +
-    `${liveLabel}\n` +
-    `<i>${stopLabel}</i>`
-  )
+// Immediate notifications carry the trigger's actual evidence. The periodic
+// risk digest uses buildMessage with a computed Air Watch Score.
+function buildAlertMessage(alert, sub) {
+  const en = sub.lang === 'en'
+  const title = alert.rule === 'pm25_all_clear'
+    ? (en ? 'PM2.5 update' : 'อัปเดต PM2.5')
+    : (en ? 'AirDash air alert' : 'AirDash แจ้งเตือนคุณภาพอากาศ')
+  const evidence = en ? alert.message_en : alert.message_th
+  const place = en ? (alert.province_en ?? sub.province_en ?? sub.province_th)
+    : (alert.province_th ?? sub.province_th)
+  return [
+    `<b>${title}</b>`,
+    escapeHtml(evidence || place),
+    en ? 'Live: https://air.nonarkara.org' : 'ดูสด: https://air.nonarkara.org',
+    en ? '/stop to unsubscribe' : '/stop เพื่อยกเลิก',
+  ].join('\n')
+}
+
+function isTransientSendFailure(err) {
+  return !err?.status || err.status === 429 || err.status >= 500
 }
 
 // One-shot Telegram send. Throws on non-2xx so subscribe handlers can
@@ -199,7 +199,7 @@ export function bindChat(db, { chatId, code, province_th, province_en, province_
   db.run(`UPDATE telegram_subs SET province_th = ?, province_en = ?, province_code = ?,
           lang = ?, binding_code = NULL, fail_count = 0, active = 1, updated_at = ?
           WHERE id = ?`,
-    province_th, province_en ?? null, province_code ?? null, lang ?? 'th', now, owner.id)
+    province_th, province_en ?? null, province_code ?? null, lang === 'en' ? 'en' : 'th', now, owner.id)
   return { ok: true, updated: true }
 }
 
@@ -270,12 +270,14 @@ export async function tickTelegramPush(db) {
         log('error', 'telegram bot auth failed (401) — aborting push tick, subscribers untouched', { status: err.status })
         return { pushed, failed, scanned: subs.length, aborted: true }
       }
+      if (isTransientSendFailure(err)) {
+        log('warn', 'telegram send deferred', { status: err.status })
+        if (err.status === 429) return { pushed, failed, scanned: subs.length, deferred: true }
+        continue
+      }
       const newCount = (sub.fail_count ?? 0) + 1
-      // 403 = user blocked the bot, kicked it, or
-      // repeated rate-limit. 400 "chat not found" / "user is deactivated"
-      // means the account is gone — equally permanent. Purge so the next
-      // tick doesn't waste sends on dead chats; other errors keep the
-      // 5-strike logic.
+      // A blocked or deleted chat is permanent. Only non-transient
+      // failures count toward the subscription's failure cap.
       if (err.status === 403 || isDeadChat(err) || newCount >= MAX_FAIL_COUNT) {
         db.run(`DELETE FROM telegram_subs WHERE id = ?`, sub.id)
         log('warn', 'telegram subscriber purged', { id: sub.id, status: err.status, fail_count: newCount })
@@ -336,15 +338,7 @@ export async function notifySubscribersForAlert(db, alert) {
          AND (last_notified_at IS NULL OR (strftime('%s','now') - strftime('%s', last_notified_at)) * 1000 > ?)`,
       claimedAt, sub.id, gapMs)
     if (!(claimed?.changes > 0)) continue
-    const text = isAllClear
-      ? buildAllClearMessage(alert.province_th ?? sub.province_th, alert.province_en ?? sub.province_en, sub.lang || 'th')
-      : buildMessage(
-        alert.province_th ?? sub.province_th,
-        alert.province_en ?? sub.province_en,
-        alert.severity >= 3 ? 'high' : 'elevated',
-        alert.severity >= 3 ? 80 : 60,
-        sub.lang || 'th',
-      )
+    const text = buildAlertMessage(alert, sub)
     try {
       await tg.sendMessage(sub.chat_id, text)
       db.run(`UPDATE telegram_subs SET fail_count = 0, updated_at = datetime('now') WHERE id = ?`, sub.id)
@@ -362,9 +356,12 @@ export async function notifySubscribersForAlert(db, alert) {
       // Transient failure (network / 5xx / 429): give the slot back so the
       // next tick can still deliver, but ONLY if nobody else claimed it in
       // the meantime — otherwise we would undo another fan-out's push.
-      if (!err.status || err.status >= 500 || err.status === 429) {
+      if (isTransientSendFailure(err)) {
         db.run(`UPDATE telegram_subs SET last_notified_at = ? WHERE id = ? AND last_notified_at = ?`,
           sub.last_notified_at ?? null, sub.id, claimedAt)
+        log('warn', 'telegram alert send deferred', { status: err.status })
+        if (err.status === 429) return { pushed, failed, deferred: true }
+        continue
       }
       const newCount = (sub.fail_count ?? 0) + 1
       if (err.status === 403 || isDeadChat(err) || newCount >= MAX_FAIL_COUNT) {
@@ -462,8 +459,10 @@ function buildBroadcast(alerts) {
       const provTh = item.province_th ? `จ.${escapeHtml(item.province_th)}` : (item.station_name_th ?? '—')
       const provEn = escapeHtml(item.province_en || item.province_th || item.station_name_en || '—')
       if (item.value != null) {
-        out.th.push(`• <b>${provTh}</b> · ${Math.round(item.value)} µg/m³`)
-        out.en.push(`• <b>${provEn}</b> · ${Math.round(item.value)} µg/m³`)
+        const value = Math.round(item.value)
+        const reading = item.metric === 'aqi' || item.rule === 'aqi_level' ? `AQI ${value}` : `${value} µg/m³`
+        out.th.push(`• <b>${provTh}</b> · ${reading}`)
+        out.en.push(`• <b>${provEn}</b> · ${reading}`)
       } else {
         out.th.push(`• <b>${provTh}</b>`)
         out.en.push(`• <b>${provEn}</b>`)

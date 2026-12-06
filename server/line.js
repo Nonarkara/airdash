@@ -64,18 +64,23 @@ function sectionHeaderEn(severity, rule) {
   return lvl[rule] ?? lvl.default
 }
 
+function broadcastValue(item) {
+  const value = Math.round(item.value)
+  return item.metric === 'aqi' || item.rule === 'aqi_level' ? `AQI ${value}` : `${value} µg/m³`
+}
+
 // One bullet = "จ.เชียงใหม่ · 85 µg/m³" or "จ.เชียงใหม่ (PM2.5 85)".
 // Falls back gracefully when the structured fields are absent — the
 // legacy per-station message_th is still useful for the bullet text.
 function bulletTh(item) {
   const prov = item.province_th ? `จ.${item.province_th}` : (item.station_name_th ?? '—')
-  if (item.value != null) return `${prov} · ${Math.round(item.value)} µg/m³`
+  if (item.value != null) return `${prov} · ${broadcastValue(item)}`
   if (item.message_th) return `${prov} · ${item.message_th}`
   return prov
 }
 function bulletEn(item) {
   const prov = item.province_en || item.province_th || item.station_name_en || '—'
-  if (item.value != null) return `${prov} · ${Math.round(item.value)} µg/m³`
+  if (item.value != null) return `${prov} · ${broadcastValue(item)}`
   if (item.message_en) return `${prov} · ${item.message_en}`
   return prov
 }

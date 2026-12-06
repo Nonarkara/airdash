@@ -1,6 +1,7 @@
 // Scratch test for the alert-engine fixes (P1). In-memory DB, no network.
 import { openDb } from '../server/db.js'
 import { createAlerts } from '../server/alerts.js'
+import { storeReadings } from '../server/sources/thaiwater-common.js'
 import { forecastWarnings, raiseForecastWarnings } from '../server/forecastAlerts.js'
 
 const db = openDb(':memory:')
@@ -48,7 +49,7 @@ const check = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? 'P
   addReading('air4thai', 'calm2', 'pm25', 12, now)
   addReading('air4thai', '33t', 'pm25', 10.0, hoursAgo(1))
   addReading('air4thai', '33t', 'pm25', 426.1, now)
-  const r = alerts.considerReading({ source: 'air4thai', station: glitch, metric: 'pm25', value: 426.1, prev: 10.0 })
+  const r = alerts.considerReading({ source: 'air4thai', station: glitch, metric: 'pm25', obsTime: now, value: 426.1, prev: 10.0 })
   check('uncorroborated 10→426 spike does NOT alert', r === false)
   const dq = db.get(`SELECT severity, rule FROM alerts WHERE station_key = '33t' AND rule = 'pm25_spike_suppressed'`)
   check('suppression recorded as sev-0 pm25_spike_suppressed', dq?.severity === 0)
@@ -61,28 +62,33 @@ const check = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? 'P
   addReading('air4thai', 'hot2', 'pm25', 90, now) // neighbour already ≥75
   addReading('air4thai', 'hot1', 'pm25', 20, hoursAgo(1))
   addReading('air4thai', 'hot1', 'pm25', 120, now)
-  const r = alerts.considerReading({ source: 'air4thai', station: hot1, metric: 'pm25', value: 120, prev: 20 })
+  const r = alerts.considerReading({ source: 'air4thai', station: hot1, metric: 'pm25', obsTime: now, value: 120, prev: 20 })
   check('sev-3 corroborated by neighbour raises', r === true)
 }
 
 // ── 4. All-clear after a REAL danger alert: 60 → 30 → 22 → 20 ──
 {
   const s = register('clear1', '10')
+  register('still-high', '10')
+  addReading('air4thai', 'still-high', 'pm25', 91, now)
   // Danger first: 20 → 60 crossing (sev 2; rise 40 < 60 so no spike gate anyway)
   addReading('air4thai', 'clear1', 'pm25', 60, hoursAgo(4))
-  const r0 = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', value: 60, prev: 20 })
+  const r0 = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 60, prev: 20 })
   check('danger crossing fires first', r0 === true)
   // Gradual decline; everything inside the last 2h is below 25
   addReading('air4thai', 'clear1', 'pm25', 30, hoursAgo(3))
   addReading('air4thai', 'clear1', 'pm25', 22, hoursAgo(1))
   addReading('air4thai', 'clear1', 'pm25', 20, now)
-  const r = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', value: 20, prev: 22 })
+  const r = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 20, prev: 22 })
   check('sustained drop below 25 after danger alert fires all_clear', r === true)
-  const row = db.get(`SELECT rule, severity FROM alerts WHERE station_key = 'clear1' AND rule = 'pm25_all_clear'`)
+  const row = db.get(`SELECT rule, severity, message_th, message_en FROM alerts WHERE station_key = 'clear1' AND rule = 'pm25_all_clear'`)
   check('all-clear row has rule pm25_all_clear sev 1', row?.rule === 'pm25_all_clear' && row?.severity === 1)
+  check('improvement copy identifies local reading and directs both languages to check nearby air',
+    row?.message_en.includes('at Station clear1') && row?.message_en.includes('check readings near you') &&
+    row?.message_th.includes('ที่ สถานีclear1') && row?.message_th.includes('เช็กค่าฝุ่นใกล้ตัว'))
   // Immediate re-fire blocked by 12h cooldown
   addReading('air4thai', 'clear1', 'pm25', 19, now)
-  const r2 = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', value: 19, prev: 20 })
+  const r2 = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 19, prev: 20 })
   check('all-clear repeat within 12h suppressed', r2 === false)
 }
 
@@ -92,7 +98,7 @@ const check = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? 'P
   addReading('air4thai', 'flap1', 'pm25', 426, hoursAgo(3))
   addReading('air4thai', 'flap1', 'pm25', 10, hoursAgo(1))
   addReading('air4thai', 'flap1', 'pm25', 9, now)
-  const r = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', value: 9, prev: 10 })
+  const r = alerts.considerReading({ source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 9, prev: 10 })
   check('all-clear NOT fired without a prior danger alert', r === false)
 }
 
@@ -121,14 +127,58 @@ const check = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? 'P
   register('gradual-neighbour', '91')
   addReading('air4thai', 'gradual-neighbour', 'pm25', 90, now)
   check('gradual rise sends the initial severity-2 warning', alerts.considerReading({
-    source: 'air4thai', station: s, metric: 'pm25', value: 50, prev: 20,
+    source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 50, prev: 20,
   }) === true)
   check('gradual rise across 75 sends a corroborated severity-3 warning', alerts.considerReading({
-    source: 'air4thai', station: s, metric: 'pm25', value: 90, prev: 50,
+    source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 90, prev: 50,
   }) === true)
   check('continued rise within severity 3 does not duplicate the warning', alerts.considerReading({
-    source: 'air4thai', station: s, metric: 'pm25', value: 95, prev: 90,
+    source: 'air4thai', station: s, metric: 'pm25', obsTime: now, value: 95, prev: 90,
   }) === false)
+}
+
+// A delayed insert belongs in the archive without creating a current warning.
+{
+  const s = register('late-pm', '92')
+  addReading('air4thai', s.station_key, 'pm25', 18, now)
+  const added = db.tx(() => storeReadings({
+    db, alerts, source: 'air4thai', station: s, metrics: { pm25: 52 },
+    obs_time: hoursAgo(24), fetched_at: new Date().toISOString(), now,
+  }))
+  check('out-of-order observation is retained', added === 1)
+  check('out-of-order high observation cannot raise a false current alert',
+    !db.get('SELECT 1 FROM alerts WHERE station_key = ?', s.station_key))
+  check('out-of-order observation cannot replace the latest reading',
+    db.get('SELECT value FROM latest WHERE station_key = ?', s.station_key)?.value === 18)
+}
+
+{
+  const s = register('first-stale-pm', '93')
+  const added = db.tx(() => storeReadings({
+    db, alerts, source: 'air4thai', station: s, metrics: { pm25: 52, aqi: 110 },
+    obs_time: hoursAgo(24), fetched_at: new Date().toISOString(), now,
+  }))
+  check('first old PM and AQI samples are retained', added === 2)
+  check('first old PM and AQI samples cannot become live alerts',
+    !db.get('SELECT 1 FROM alerts WHERE station_key = ?', s.station_key))
+}
+
+{
+  const target = register('fresh-spike', '94')
+  register('old-high', '94')
+  addReading('air4thai', 'old-high', 'pm25', 90, hoursAgo(24))
+  for (const key of ['fresh-stable-a', 'fresh-stable-b']) {
+    register(key, '94')
+    addReading('air4thai', key, 'pm25', 12, hoursAgo(3))
+    addReading('air4thai', key, 'pm25', 13, now)
+  }
+  addReading('air4thai', target.station_key, 'pm25', 10, hoursAgo(1))
+  const added = db.tx(() => storeReadings({
+    db, alerts, source: 'air4thai', station: target, metrics: { pm25: 426 },
+    obs_time: now, fetched_at: new Date().toISOString(), now,
+  }))
+  check('stale neighbour cannot corroborate a current spike', added === 1 &&
+    db.get('SELECT rule FROM alerts WHERE station_key = ?', target.station_key)?.rule === 'pm25_spike_suppressed')
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

@@ -99,25 +99,6 @@ export function buildMessage(province_th, province_en, band, score, lang = 'th')
   )
 }
 
-// Reassuring all-clear message — mirror of telegramPush.buildAllClearMessage
-// for the (now EOL, 2025-03-31) Notify per-token path. Kept so the module's
-// alert fan-out stays semantically correct if a successor channel reuses it.
-export function buildAllClearMessage(province_th, province_en, lang = 'th') {
-  const pTh = province_th || (lang === 'en' ? 'Thailand' : 'ประเทศไทย')
-  const pEn = province_en || pTh
-  const display = lang === 'en' ? pEn : pTh
-  const body = lang === 'en'
-    ? 'PM2.5 is back below 25 µg/m³ and holding — the air has cleared. Safe to go out and enjoy the day.'
-    : 'PM2.5 ลดลงต่ำกว่า 25 µg/m³ ต่อเนื่องแล้ว — อากาศดีขึ้นแล้ว ออกไปข้างนอก ใช้ชีวิตได้ตามปกติ'
-  const live = lang === 'en' ? 'Live: https://air.nonarkara.org' : 'ดูสด: https://air.nonarkara.org'
-  return (
-    `${lang === 'en' ? '✅ Air has cleared' : '✅ อากาศดีขึ้นแล้ว'}\n` +
-    `${lang === 'en' ? 'Province' : 'จังหวัด'}: ${display}\n` +
-    `${body}\n\n` +
-    `${live}`
-  )
-}
-
 // One-shot LINE Notify send. Throws on non-2xx so the subscribe handler
 // can decide what to tell the user; alert fan-out wraps it in try/catch
 // and converts to a fail_count bump.
@@ -269,15 +250,11 @@ export async function notifySubscribersForAlert(db, alert) {
          AND (last_notified_at IS NULL OR (strftime('%s','now') - strftime('%s', last_notified_at)) * 1000 > ?)`,
       claimedAt, sub.id, gapMs)
     if (!(claimed?.changes > 0)) continue
-    const msg = isAllClear
-      ? buildAllClearMessage(alert.province_th ?? sub.province_th, alert.province_en ?? sub.province_en, sub.lang || 'th')
-      : buildMessage(
-        alert.province_th ?? sub.province_th,
-        alert.province_en ?? sub.province_en,
-        alert.severity >= 3 ? 'high' : 'elevated',
-        alert.severity >= 3 ? 80 : 60,
-        sub.lang || 'th',
-      )
+    const en = sub.lang === 'en'
+    const evidence = en ? alert.message_en : alert.message_th
+    const place = en ? (alert.province_en ?? sub.province_en ?? sub.province_th)
+      : (alert.province_th ?? sub.province_th)
+    const msg = [evidence || place, 'https://air.nonarkara.org'].filter(Boolean).join('\n')
     try {
       await sendLineNotify(sub.token, msg)
       db.run(`UPDATE line_subs SET fail_count = 0, updated_at = datetime('now') WHERE id = ?`, sub.id)

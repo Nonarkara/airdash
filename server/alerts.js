@@ -42,6 +42,8 @@ import { log } from './util.js'
 // publishes hourly, so ≈ two consecutive hourly readings) and NOTHING in
 // that window back at/above 25 — enough hysteresis that one gusty reading
 // (or the tail of a sensor glitch like the Chonburi spike) can't cry wolf.
+const LIVE_AIR_MAX_AGE_MS = 90 * 60_000 // Same window as observation coverage.
+const LIVE_AIR_FUTURE_SLACK_MS = 5 * 60_000
 const ALL_CLEAR_WINDOW_H = 2
 const ALL_CLEAR_MIN_READINGS = 2
 const ALL_CLEAR_COOLDOWN_MS = 12 * 60 * 60_000
@@ -53,6 +55,14 @@ const SPIKE_PROVINCE_MEDIAN_UG = 10
 
 function localCutoff(hoursAgo) {
   return new Date(Date.now() + 7 * 3600_000 - hoursAgo * 3600_000).toISOString().slice(0, 16)
+}
+
+function isCurrentAirObservation(obsTime, now) {
+  if (typeof obsTime !== 'string') return false
+  const text = obsTime.replace(' ', 'T')
+  const withZone = /(?:Z|[+-]\d\d:\d\d)$/i.test(text) ? text : text + '+07:00'
+  const age = now - Date.parse(withZone)
+  return age >= -LIVE_AIR_FUTURE_SLACK_MS && age <= LIVE_AIR_MAX_AGE_MS
 }
 
 export function createAlerts(db, bus, { line = null, telegramBroadcaster = null } = {}) {
@@ -110,6 +120,7 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
       rule, source, metric, value, prev,
       province_th: station.province_th,
       province_en: station.province_en,
+      province_code: station.province_code,
       station_name_th: station.name_th,
       station_name_en: station.name_en,
     }
@@ -176,33 +187,24 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
 
   // (b) Is anyone else in the province also past the very-unhealthy line?
   // Checks other ground stations (latest) and the GISTDA province fusion.
-  function corroboratedByNeighbour({ station, threshold }) {
+  function corroboratedByNeighbour({ source, station, threshold, now }) {
     if (!station.province_code) return false
-    const neighbour = db.get(
-      `SELECT l.value AS value FROM latest l
+    const candidates = db.all(
+      `SELECT l.obs_time FROM latest l
        JOIN stations s ON s.source = l.source AND s.station_key = l.station_key
-       WHERE l.source = 'air4thai' AND l.metric = 'pm25'
-         AND s.province_code = ? AND l.station_key != ? AND l.value >= ?
-       LIMIT 1`,
-      String(station.province_code), station.station_key, threshold,
-    )
-    if (neighbour) return true
-    const fusion = db.get(
-      `SELECT l.value AS value FROM latest l
-       JOIN stations s ON s.source = l.source AND s.station_key = l.station_key
-       WHERE l.source = 'gistda_pm25' AND l.metric = 'pm25'
+       WHERE l.source IN ('air4thai', 'gistda_pm25') AND l.metric = 'pm25'
          AND s.province_code = ? AND l.value >= ?
-       LIMIT 1`,
-      String(station.province_code), threshold,
+         AND NOT (l.source = ? AND l.station_key = ?)`,
+      String(station.province_code), threshold, source, station.station_key,
     )
-    return Boolean(fusion)
+    return candidates.some(({ obs_time }) => isCurrentAirObservation(obs_time, now))
   }
 
   // Corroboration gate for sev-3 PM2.5 alerts. Returns true when the alert
   // may go out. Uncorroborated readings are logged + recorded sev-0.
-  function mayEmitSevere({ source, station, metric, value, prev }) {
+  function mayEmitSevere({ source, station, value, prev, now }) {
     const t = CONFIG.thresholds
-    if (corroboratedByNeighbour({ station, threshold: t.pm25VeryUnhealthy })) return true
+    if (corroboratedByNeighbour({ source, station, threshold: t.pm25VeryUnhealthy, now })) return true
     if (!looksLikeSpike({ source, station, value, prev })) return true
     log('warn', 'sev-3 PM2.5 alert suppressed — uncorroborated sensor spike', {
       source, station_key: station.station_key, province_th: station.province_th,
@@ -245,7 +247,10 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
   }
 
   /** Call after a genuinely-new reading was stored. `prev` is the value before this reading. */
-  function considerReading({ source, station, metric, value, prev }) {
+  function considerReading({ source, station, metric, value, prev, obsTime }) {
+    const now = Date.now()
+    if ((metric === 'pm25' || metric === 'aqi') && !isCurrentAirObservation(obsTime, now)) return false
+
     const t = CONFIG.thresholds
     const name = `${station.name_th ?? station.station_key}`
     const nameEn = `${station.name_en ?? station.name_th ?? station.station_key}`
@@ -273,7 +278,7 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
       const severity = isVery ? 3 : 2
       // Sev-3 (≥75) needs corroboration before it can broadcast — see the
       // module header for the Chonburi 2026-07-17 incident this prevents.
-      if (severity >= 3 && !mayEmitSevere({ source, station, metric, value, prev })) return false
+      if (severity >= 3 && !mayEmitSevere({ source, station, value, prev, now })) return false
       return raise({
         rule: 'pm25_level', source, station, metric, value, prev,
         severity,
@@ -284,18 +289,17 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
 
     // All-clear: the station's air is back under the good line, sustained,
     // AND we actually warned about this station within the last 24 h.
-    // Subscribers who got the danger push deserve to hear the air is safe
-    // again. Own rule key + own 12 h cooldown so it never fights the
-    // danger cooldown. Gradual declines (60 → 30 → 20) qualify — the
+    // Report the improvement at its station. A separate 12 h cooldown
+    // keeps these updates independent of the danger cooldown. Gradual declines (60 → 30 → 20) qualify — the
     // trigger is the sustained-clear state, not a single-step crossing.
     if (metric === 'pm25' && prev !== null && value < t.pm25Moderate &&
         isSustainedClear({ source, station }) &&
-        dangerAlertedRecently(source, station, Date.now())) {
+        dangerAlertedRecently(source, station, now)) {
       return raise({
         rule: 'pm25_all_clear', source, station, metric, value, prev,
         severity: 1, cooldownMs: ALL_CLEAR_COOLDOWN_MS,
-        message_th: `PM2.5 ลดเหลือ ${value.toFixed(0)} µg/m³ ที่ ${name}${provTh} — อากาศดีขึ้นแล้ว ออกไปข้างนอกได้ตามปกติ`,
-        message_en: `PM2.5 back down to ${value.toFixed(0)} µg/m³ at ${nameEn}${provEn} — the air has cleared; outdoor activity is fine again`,
+        message_th: `PM2.5 ลดเหลือ ${value.toFixed(0)} µg/m³ ที่ ${name}${provTh} — เช็กค่าฝุ่นใกล้ตัวก่อนทำกิจกรรมกลางแจ้ง`,
+        message_en: `PM2.5 back down to ${value.toFixed(0)} µg/m³ at ${nameEn}${provEn} — check readings near you before outdoor activity`,
       })
     }
 

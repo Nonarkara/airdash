@@ -59,13 +59,17 @@ export function storeReadings({ db, alerts, source, station, metrics, obs_time, 
   for (const [metric, value] of Object.entries(metrics)) {
     if (value === null || value === undefined) continue
     const prev = db.get(
-      'SELECT value FROM latest WHERE source = ? AND station_key = ? AND metric = ?',
+      'SELECT value, obs_time FROM latest WHERE source = ? AND station_key = ? AND metric = ?',
       source, station.station_key, metric,
-    )?.value ?? null
+    )
     const isNew = db.insertReading({ source, station_key: station.station_key, metric, value, obs_time, fetched_at })
     if (isNew) {
       added += 1
-      alerts.considerReading({ source, station, metric, value, prev })
+      // Historical rows remain queryable. Only a new current observation
+      // can cross a threshold relative to the existing current reading.
+      if (!prev || obs_time > prev.obs_time) {
+        alerts.considerReading({ source, station, metric, value, prev: prev?.value ?? null, obsTime: obs_time })
+      }
     }
   }
   return added

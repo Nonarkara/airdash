@@ -8,8 +8,9 @@ import { onRequest } from '../functions/api/[[path]].js'
 import { clientIp } from '../server/ratelimit.js'
 import { createHmac } from 'node:crypto'
 import { openDb } from '../server/db.js'
-import { notifySubscribersForAlert, tickTelegramPush } from '../server/telegramPush.js'
+import { createTelegramBroadcaster, notifySubscribersForAlert, tickTelegramPush } from '../server/telegramPush.js'
 import { notifySubscribersForAlert as notifyLine, tickLinePush } from '../server/linePush.js'
+import { createLine } from '../server/line.js'
 
 let passed = 0
 const test = async (name, fn) => { await fn(); passed++; console.log('PASS', name) }
@@ -372,6 +373,98 @@ for (const [channel, tick, notify] of [['telegram', tickTelegramPush, notifySubs
     }
   })
 }
+
+await test('Telegram immediate pushes preserve bilingual trigger evidence and avoid invented scores', async () => {
+  const db = openDb(':memory:')
+  const originalFetch = globalThis.fetch
+  try {
+    db.kvSet('telegram_bot_token', 'test-only')
+    db.run(`INSERT INTO telegram_subs (chat_id, province_th, province_en, lang, created_at, updated_at)
+      VALUES (123, 'เชียงใหม่', 'Chiang Mai', 'en', datetime('now'), datetime('now')),
+             (456, 'เชียงใหม่', 'Chiang Mai', 'th', datetime('now'), datetime('now'))`)
+    const alert = {
+      province_th: 'เชียงใหม่', severity: 3, rule: 'pm25_level', value: 123,
+      message_en: 'PM2.5 123 µg/m³ at <test station>, Chiang Mai',
+      message_th: 'PM2.5 123 µg/m³ ที่สถานีทดสอบ จ.เชียงใหม่',
+    }
+    const messages = []
+    globalThis.fetch = async (_url, options) => {
+      messages.push(JSON.parse(options.body).text)
+      return Response.json({ ok: true, result: { message_id: 1 } })
+    }
+    const result = await notifySubscribersForAlert(db, alert)
+    assert.equal(result.pushed, 2)
+    assert.ok(messages.some(m => m.includes('at &lt;test station&gt;, Chiang Mai')))
+    assert.ok(messages.some(m => m.includes('ที่สถานีทดสอบ จ.เชียงใหม่')))
+    assert.ok(messages.every(m => m.includes('PM2.5 123 µg/m³') && !m.includes('Air Watch Score')))
+
+    messages.length = 0
+    db.run('UPDATE telegram_subs SET last_notified_at = NULL')
+    await notifySubscribersForAlert(db, {
+      province_th: 'เชียงใหม่', severity: 1, rule: 'pm25_all_clear',
+      message_en: 'PM2.5 down to 21 µg/m³ at Station 1. Check readings near you.',
+      message_th: 'PM2.5 ลดเหลือ 21 µg/m³ ที่สถานี 1 เช็กค่าฝุ่นใกล้ตัว',
+    })
+    assert.equal(messages.length, 2)
+    assert.ok(messages.every(m => m.includes('21 µg/m³')))
+    assert.ok(messages.some(m => m.includes('at Station 1')))
+    assert.ok(messages.some(m => m.includes('ที่สถานี 1')))
+  } finally {
+    globalThis.fetch = originalFetch
+    db.raw.close()
+  }
+})
+
+await test('Telegram transient throttling preserves subscribers and stops the current fan-out', async () => {
+  const db = openDb(':memory:')
+  const originalFetch = globalThis.fetch
+  try {
+    db.kvSet('telegram_bot_token', 'test-only')
+    db.kvSet('risk_provinces', JSON.stringify([{ province_th: 'เชียงใหม่', band: 'high', score: 48 }]))
+    const previous = '2020-01-01 00:00:00'
+    db.run(`INSERT INTO telegram_subs (chat_id, province_th, lang, last_notified_at, fail_count, created_at, updated_at)
+      VALUES (123, 'เชียงใหม่', 'th', ?, 4, datetime('now'), datetime('now')),
+             (456, 'เชียงใหม่', 'th', ?, 4, datetime('now'), datetime('now'))`, previous, previous)
+    let attempts = 0
+    globalThis.fetch = async () => {
+      attempts++
+      return Response.json({ ok: false, parameters: { retry_after: 0 } }, { status: 429 })
+    }
+    const alert = { province_th: 'เชียงใหม่', severity: 3, rule: 'pm25_level' }
+    for (const run of [() => tickTelegramPush(db), () => notifySubscribersForAlert(db, alert)]) {
+      const before = attempts
+      const result = await run()
+      assert.equal(attempts - before, 2)
+      assert.equal(result.deferred, true)
+      assert.deepEqual(db.all('SELECT fail_count, last_notified_at FROM telegram_subs ORDER BY id').map(r => ({ ...r })), [
+        { fail_count: 4, last_notified_at: previous }, { fail_count: 4, last_notified_at: previous },
+      ])
+    }
+    globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 1 } })
+    const recovery = await tickTelegramPush(db)
+    assert.equal(recovery.pushed, 2)
+    assert.equal(db.get('SELECT sum(fail_count) AS n FROM telegram_subs').n, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+    db.raw.close()
+  }
+})
+
+await test('LINE and Telegram bilingual broadcasts preserve AQI and PM2.5 as separate quantities', () => {
+  const db = { kvGet: () => null }
+  const items = [
+    { rule: 'aqi_level', value: 137, severity: 2, province_en: 'Chiang Mai', province_th: 'เชียงใหม่' },
+    { rule: 'pm25_level', metric: 'pm25', value: 88, severity: 3, province_en: 'Chiang Mai', province_th: 'เชียงใหม่' },
+  ]
+  for (const channel of [createLine(db), createTelegramBroadcaster(db)]) {
+    const messages = channel.buildBroadcast(items)
+    for (const lang of ['th', 'en']) {
+      assert.match(messages[lang], /AQI 137/)
+      assert.doesNotMatch(messages[lang], /137 µg\/m³/)
+      assert.match(messages[lang], /88 µg\/m³/)
+    }
+  }
+})
 
 await test('filtered requests cannot poison or consume canonical outage mirrors', async () => {
   const originalFetch = globalThis.fetch
