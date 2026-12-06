@@ -1,4 +1,4 @@
-import { readPreference, writePreference } from './preferences.js?v=2.4.140'
+import { readPreference, writePreference } from './preferences.js?v=2.4.141'
 // ────────────────────────────────────────────────────────────────────────────
 // AIR STORY — the new front door. A scroll narrative about TODAY's air for
 // smart kids and curious adults. Not a dashboard: one question per chapter,
@@ -6,11 +6,11 @@ import { readPreference, writePreference } from './preferences.js?v=2.4.140'
 // back to /api/science. Unavailable readings stay unknown while the page
 // retries; reference formulas remain available for explanation.
 // ────────────────────────────────────────────────────────────────────────────
-import { store, on, setLang, emit } from './state.js?v=2.4.140'
-import { tr, paintChrome, LEVEL_NAME, pm25Level } from './i18n.js?v=2.4.140'
-import { getJson } from './cache.js?v=2.4.140'
-import { fmtNum, escapeHtml } from './fmt.js?v=2.4.140'
-import { initDataFreshness } from './dataFreshness.js?v=2.4.140'
+import { store, on, setLang, emit } from './state.js?v=2.4.141'
+import { tr, paintChrome, LEVEL_NAME, pm25Level } from './i18n.js?v=2.4.141'
+import { getJson } from './cache.js?v=2.4.141'
+import { fmtNum, escapeHtml } from './fmt.js?v=2.4.141'
+import { initDataFreshness } from './dataFreshness.js?v=2.4.141'
 
 const $ = (sel) => document.querySelector(sel)
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -44,7 +44,6 @@ const FALLBACK_SCIENCE = {
   meta: {
     formulas: [
       { id: 'cigs', title_th: 'บุหรี่เทียบเท่า', title_en: 'Cigarette equivalents', formula: 'cigarettes/day = PM2.5 (µg/m³) ÷ 22', constants: '22 µg/m³ ตลอด 24 ชม. ≈ บุหรี่ 1 มวน', source: 'Berkeley Earth (Muller & Muller, 2015)' },
-      { id: 'minutes', title_th: 'นาทีชีวิตที่หายไปวันนี้', title_en: 'Life minutes lost today', formula: 'minutes lost/day ≈ cigarettes × 11 นาที', constants: 'บุหรี่ 1 มวน ≈ ชีวิตสั้นลง ~11 นาที (ค่าเฉลี่ยประชากร)', source: 'Liu et al., NEJM 2019 · การประมาณการเชิงประชากร' },
       { id: 'aqli', title_th: 'อายุขัยที่หายไป (AQLI)', title_en: 'Years of life lost (AQLI)', formula: 'years lost ≈ 0.098 × (PM2.5 − 5)  [เกณฑ์ WHO 2021 = 5 µg/m³]', constants: 'WHO 2021 guideline: PM2.5 เฉลี่ยปี 5 µg/m³', source: 'Air Quality Life Index · Energy Policy Institute, University of Chicago' },
       { id: 'dose', title_th: 'ปริมาณฝุ่นที่สูดเข้าไป', title_en: 'Inhaled dose', formula: 'dose (µg) = PM2.5 × อัตราหายใจ (m³/h) × เวลา (h)', constants: 'เด็กพักผ่อน ~0.35 m³/h · ผู้ใหญ่ออกกำลังหนัก ~2.7 m³/h', source: 'WHO 2021 Global Air Quality Guidelines · US EPA exposure factors' },
       { id: 'visibility', title_th: 'ระยะมองเห็น', title_en: 'Visibility', formula: 'V (km) ≈ K ÷ β  (Koschmieder)', constants: 'K = 3.912 · β (การกระจายแสง) เติบโตตาม PM2.5', source: 'Koschmieder (1924) · ใช้มาตรฐานในงานอุตุนิยมวิทยา' },
@@ -619,7 +618,7 @@ function renderForest() {
 function renderReceipts() {
   const host = $('#formula-wall')
   if (!host) return
-  const formulas = science?.meta?.formulas ?? []
+  const formulas = (science?.meta?.formulas ?? []).filter((f) => f.id !== 'life_minutes')
   if (!formulas.length) {
     host.innerHTML = `<div class="nullstate">${tr('กำลังรอสูตรจากเซิร์ฟเวอร์…', 'Waiting for the formula wall from the server…')}</div>`
     return

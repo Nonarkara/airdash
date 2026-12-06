@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > it solved. If a feature is in the code but not in this log, it is in the
 > wrong place.
 
+## [2.4.141] — 2026-12-06 — audit release candidate
+
+- Public PM2.5 readings identify screening context, observed values and model windows. Missing readings and high composite scores receive evidence-scoped guidance. The Air Story removes unsupported personal life-loss copy.
+- Current alerts reject stale triggers and stale corroboration. LINE and Telegram retain the source warning, correct AQI units and forecast days. Transient Telegram errors preserve subscriptions.
+- The My Area location control fits its text while retaining the 44px target. The corrected preprint statistics can be rebuilt from the frozen summary inputs.
+
+---
+
 ## [2.4.140] — 2026-11-18 — the front page stops calling a calm evening "Hazardous"
 
 - **Air Story banner now describes the measured air now.** It turned red — "🔴 Hazardous air in some areas" — whenever any severity-2 alert had fired anywhere in 24 h. Most of those are single-hour station or satellite-fusion peaks; the preprint found only about a quarter of station alerts and none of the GISTDA ones were followed by a bad day. On 18 Nov it said "Hazardous" while the same page said "Right now: good · PM2.5 19". It now names the provinces whose current PM2.5 is above the Thai 24-hour standard (37.5), orange, and turns red only above 75 ("🟠 Nakhon Pathom: above the Thai health standard right now — what to do"). Guard added to `scripts/test-headline.mjs`.
