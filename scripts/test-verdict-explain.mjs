@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
-import { provinceVerdict } from '../server/verdict.js'
+import { nationalVerdict, provinceVerdict } from '../server/verdict.js'
+import { forecastWarnings } from '../server/forecastAlerts.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 let pass = 0, fail = 0
@@ -82,6 +83,34 @@ const base = { province_th: 'ทดสอบ', province_en: 'Test', province_cod
   const lp = readFileSync(join(ROOT, 'server', 'linePush.js'), 'utf8')
   const m = lp.match(/const cancelLine = lang === 'en'\s*\?\s*'([^']+)'\s*:\s*'([^']+)'/)
   check('linePush: en branch is English, th branch is Thai', !!m && /^Cancel alerts/.test(m[1]) && /^ยกเลิก/.test(m[2]))
+}
+
+// Composite and model signals cannot supply a missing current report.
+{
+  const near = { lat: 19, pm25: 80, distance_km: 2, name_th: 'ทดสอบ' }
+  const unknown = provinceVerdict({ band: 'high', pm25: null }, null, [near])
+  check('high composite preserves precautions but discloses missing PM in both languages',
+    unknown.level === 'danger' && !unknown.data_available && unknown.window === null &&
+    unknown.head_en === 'Current PM2.5 unavailable' && unknown.head_th === 'ยังไม่มีค่าฝุ่นปัจจุบัน')
+  const ict = new Date(Date.now() + 7 * 3600000 - 60000).toISOString().slice(0, 19)
+  const current = provinceVerdict(null, null, [{ ...near, obs_time: ict }])
+  check('recent nearby ICT measurement can support action now', current.data_available && current.window?.hours === 0)
+  const future = provinceVerdict(null, null, [{ ...near, obs_time: new Date(Date.now() + 3600000).toISOString() }])
+  check('future station timestamp cannot support a current verdict', !future.data_available && future.window === null)
+  const partial = nationalVerdict({ national: { band: 'normal' }, provinces: [{ pm25: 7 }, { pm25: null }] })
+  check('low national summary scopes its claim to reporting areas',
+    partial.en.includes('reporting areas') && partial.th.includes('พื้นที่ที่มีรายงาน'))
+}
+
+{
+  const w = forecastWarnings([{ code: '50', province_th: 'เชียงใหม่', province_en: 'Chiang Mai', tomorrow: 38, dayAfter: 76 }])[0]
+  check('two-day warning preserves first crossing and higher later priority', w.day === 'tomorrow' && w.value === 38 && w.severity === 3)
+  check('English labels first and later values with their own level',
+    w.message_en.includes('38 µg/m³ tomorrow (starts to affect health)') &&
+    w.message_en.includes('76 µg/m³ the following day (very unhealthy)'))
+  check('Thai labels first and later values with their own level',
+    w.message_th.includes('พรุ่งนี้จะสูงถึง ~38 µg/m³ (เริ่มมีผลกระทบต่อสุขภาพ)') &&
+    w.message_th.includes('มะรืนนี้คาดว่าสูงถึง ~76 µg/m³ (ระดับมีผลกระทบต่อสุขภาพมาก)'))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

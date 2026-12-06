@@ -24,15 +24,19 @@ export function forecastWarnings(entries, t = CONFIG.thresholds) {
     const first = days[0]
     const worst = days.reduce((a, b) => (b.v > a.v ? b : a))
     const severe = worst.v >= t.pm25VeryUnhealthy
+    const firstSevere = first.v >= t.pm25VeryUnhealthy
+    const laterSevere = severe && !firstSevere
     out.push({
       code: e.code, province_th: e.province_th, province_en: e.province_en,
       day: first.key, value: Math.round(first.v), worst: Math.round(worst.v),
       severity: severe ? 3 : 2,
       message_th: `คาดว่า PM2.5 ใน จ.${e.province_th} ${first.th}จะสูงถึง ~${Math.round(first.v)} µg/m³`
-        + `${severe ? ' (ระดับมีผลกระทบต่อสุขภาพมาก)' : ' (เริ่มมีผลกระทบต่อสุขภาพ)'}`
+        + (firstSevere ? ' (ระดับมีผลกระทบต่อสุขภาพมาก)' : ' (เริ่มมีผลกระทบต่อสุขภาพ)')
+        + (laterSevere ? ` ส่วน${worst.th}คาดว่าสูงถึง ~${Math.round(worst.v)} µg/m³ (ระดับมีผลกระทบต่อสุขภาพมาก)` : '')
         + ' — เตรียมหน้ากาก N95 ปิดหน้าต่าง เลื่อนกิจกรรมกลางแจ้งของเด็กและผู้ป่วย',
       message_en: `PM2.5 in ${e.province_en} forecast to reach ~${Math.round(first.v)} µg/m³ ${first.en}`
-        + `${severe ? ' (very unhealthy)' : ' (starts to affect health)'}`
+        + (firstSevere ? ' (very unhealthy)' : ' (starts to affect health)')
+        + (laterSevere ? `. The model projects ~${Math.round(worst.v)} µg/m³ the following day (very unhealthy)` : '')
         + ' — get N95 masks ready, plan to keep windows shut, move outdoor activities for children and sensitive groups',
     })
   }

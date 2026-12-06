@@ -32,6 +32,6 @@ export function headlineReading(provinces, scopedCode = null) {
     band: LEVEL_BAND[level] ?? 'unknown',
     name: LEVEL_NAME[level] ?? null,
     estimated: p.pm25_source !== 'air4thai',
-    overStandard: p.pm25 > 37.5,
+    aboveWatchLine: p.pm25 > 37.5,
   }
 }

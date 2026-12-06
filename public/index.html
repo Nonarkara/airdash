@@ -74,7 +74,7 @@
            aria-label="breathing circle"></div>
       <div>
         <div class="bignum" id="cig-num" aria-live="polite">—</div>
-        <div class="cig-line" data-i18n="วันนี้ปอดคุณ “สูบบุหรี่” ไปแล้วเท่านี้ — แค่หายใจเฉย ๆ|Your lungs “smoked” this much today — just by breathing">วันนี้ปอดคุณ “สูบบุหรี่” ไปแล้วเท่านี้ — แค่หายใจเฉย ๆ</div>
+        <div class="cig-line" data-i18n="จำนวนมวนโดยประมาณ หากระดับฝุ่นนี้คงอยู่ตลอดวัน|Cigarette analogy if this PM2.5 level held all day">จำนวนมวนโดยประมาณ หากระดับฝุ่นนี้คงอยู่ตลอดวัน</div>
       </div>
     </div>
 
@@ -84,12 +84,12 @@
 
     <div class="numrow">
       <div class="numcell">
-        <div class="n" id="life-min">—</div>
-        <div class="l" data-i18n="นาทีของชีวิตที่หายไปวันนี้ (ประมาณการจากงานวิจัยสาธารณสุข)|minutes of life lost today (public-health estimate)">นาทีของชีวิตที่หายไปวันนี้ (ประมาณการจากงานวิจัยสาธารณสุข)</div>
+        <div class="n" id="hero-pm">—</div>
+        <div class="l" data-i18n="PM2.5 จากรายงานและค่าประมาณล่าสุด|PM2.5 from recent reports and estimates">PM2.5 จากรายงานและค่าประมาณล่าสุด</div>
       </div>
       <div class="numcell">
-        <div class="n" id="hero-pm">—</div>
-        <div class="l" data-i18n="PM2.5 เฉลี่ยตอนนี้ — เกณฑ์ WHO คือ 15 ต่อวัน|average PM2.5 right now — the WHO daily guideline is 15">PM2.5 เฉลี่ยตอนนี้ — เกณฑ์ WHO คือ 15 ต่อวัน</div>
+        <div class="n">15 µg/m³</div>
+        <div class="l" data-i18n="ค่าอ้างอิง WHO สำหรับค่าเฉลี่ย 24 ชม.|WHO reference for a 24-hour average">ค่าอ้างอิง WHO สำหรับค่าเฉลี่ย 24 ชม.</div>
       </div>
     </div>
 
@@ -98,9 +98,7 @@
     <a class="scrollcue" href="#ch-persona"><span data-i18n="เลื่อนลงเพื่อฟังต่อ|scroll for the story">เลื่อนลงเพื่อฟังต่อ</span><span class="arrow" aria-hidden="true">↓</span></a>
   </section>
 
-  <!-- Live alert strip — hidden unless /api/alerts has an active sev≥2
-       alert in the last 24h or the viewed area is ≥ unhealthy. Filled and
-       revealed by story.js (renderAlertStrip). -->
+  <!-- Latest PM2.5 screening results, filled by story.js. -->
   <div class="alert-strip" id="alert-strip" hidden role="alert">
     <a class="as-msg" id="alert-strip-msg" href="#ch-persona"></a>
     <a class="as-cta" href="#act-subscribe" data-i18n="รับการแจ้งเตือน →|Get alerts →">รับการแจ้งเตือน →</a>

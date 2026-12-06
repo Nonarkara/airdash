@@ -95,7 +95,7 @@ function bandLabel(level) {
  * Write into a live region only when the content actually changed.
  *
  * refresh() re-runs the whole render every 60 s. Several of the nodes it
- * touches — the hero number, the life-minutes figure and the verdict — sit
+ * touches — the hero number and the verdict — sit
  * inside `aria-live="polite"`. Assigning identical HTML still counts as a
  * mutation, so before this guard a screen-reader user was re-announced the
  * verdict every minute, forever, including through every hour of unchanged
@@ -132,7 +132,6 @@ function renderHero() {
   const level = currentLevel()
   const r = row() ?? {}
   const cigs = r.cigs_per_day ?? (pm != null ? pm / 22 : null)
-  const lifeMin = r.life_minutes_per_day ?? (cigs != null ? cigs * 11 : null)
 
   // Breathing tint follows the live band.
   const tint = BREATH_VAR[level] ?? 'var(--ink-mid)'
@@ -143,7 +142,6 @@ function renderHero() {
   setHtml($('#cig-num'), cigs == null
     ? '—'
     : `${fmtNum(cigs, 1)} <span class="unit">${tr('มวน', 'cigarettes')}</span>`)
-  setText($('#life-min'), lifeMin == null ? '—' : fmtNum(lifeMin, 0))
   setText($('#hero-pm'), pm == null ? '—' : `${fmtNum(pm, 0)} µg/m³`)
 
   const chip = $('#bandchip')
@@ -224,43 +222,32 @@ function freshnessLine() {
 }
 
 // ── Alert strip (under the hero) ─────────────────────────────────────────
-// Shows a slim bilingual banner when any province's CURRENT measured PM2.5 is
-// above the Thai 24-hour standard (37.5), or when the viewed province is at
-// Thai AQI level 4+. Red only above 75. The trailing CTA jumps to the
-// subscribe links in the ACT chapter. Reads the science payload already loaded.
+// Compare recent reported PM2.5 with the dashboard screening line. The
+// reported value can be an hourly estimate or a monitor report of unspecified
+// duration. Applying a health-protection screen does not test 24h compliance.
 async function renderAlertStrip() {
   const strip = $('#alert-strip')
   const msg = $('#alert-strip-msg')
   if (!strip || !msg) return
 
-  // The strip speaks about the air NOW, measured (2026-11-18). It used to
-  // turn red — "Hazardous air in some areas" — whenever any severity-2 alert
-  // had fired in the last 24 h. Most of those are single-hour station or
-  // satellite-fusion peaks (the preprint found only about a quarter of
-  // station alerts, and none of the GISTDA ones, were followed by a bad
-  // day), so on a calm evening the front page said "Hazardous" while every
-  // measured number said "moderate". Now: the provinces whose current PM2.5
-  // is above the Thai 24-hour standard (37.5), or above 75 for red.
   const provinces = (science?.provinces ?? []).filter((p) => Number.isFinite(p.pm25))
   const over = provinces.filter((p) => p.pm25 > 37.5).sort((a, b) => b.pm25 - a.pm25)
   const red = over.filter((p) => p.pm25 > 75)
-  const here = currentPm25()
-  const unhealthyHere = currentLevel() >= 4
-  if (!over.length && !unhealthyHere) { strip.hidden = true; return }
+  const here = province ? currentPm25() : null
+  const elevatedHere = here !== null && here > 37.5
+  if (!over.length && !elevatedHere) { strip.hidden = true; return }
 
-  const severe = red.length > 0 || currentLevel() >= 5
+  const severe = elevatedHere ? here > 75 : red.length > 0
   strip.classList.toggle('severe', severe)
   const name = (p) => tr(p.name_th, p.name_en)
   const list = over.length === 1 ? name(over[0])
     : over.length === 2 ? `${name(over[0])} ${tr('และ', 'and')} ${name(over[1])}`
     : tr(`${over.length} จังหวัด`, `${over.length} provinces`)
-  // A person who was just told the air is bad needs the advice for their own
-  // profile — the chapter immediately below — not the operator console.
-  setText(msg, unhealthyHere
-    ? tr(`${severe ? '🔴' : '🟠'} ฝุ่นที่นี่เกินมาตรฐานสุขภาพของไทยตอนนี้ (PM2.5 ${Math.round(here)}) — ดูว่าควรทำอะไร`,
-         `${severe ? '🔴' : '🟠'} The air here is above the Thai health standard right now (PM2.5 ${Math.round(here)}) — what to do`)
-    : tr(`${severe ? '🔴' : '🟠'} ${list} ฝุ่นเกินมาตรฐานสุขภาพของไทยตอนนี้ — ดูว่าควรทำอะไร`,
-         `${severe ? '🔴' : '🟠'} ${list}: above the Thai health standard right now — what to do`))
+  setText(msg, elevatedHere
+    ? tr(`PM2.5 ล่าสุดที่นี่ ${fmtNum(here, 1)} µg/m³ สูงกว่าเส้นเฝ้าระวัง — ดูวิธีลดการรับฝุ่น`,
+         `Latest local PM2.5 ${fmtNum(here, 1)} µg/m³ is above the watch line — how to reduce exposure`)
+    : tr(`${list}: PM2.5 ล่าสุดสูงกว่าเส้นเฝ้าระวัง — ดูวิธีลดการรับฝุ่น`,
+         `${list}: latest PM2.5 above the watch line — how to reduce exposure`))
   strip.hidden = false
 }
 
@@ -298,11 +285,10 @@ function fallbackPersonal() {
   const vent = prof?.ventilation ?? { rest: 0.5, moderate: 1.5, heavy: 2.5 }
   // Match the API's 60-minute moderate-activity card, not a whole day.
   const doseUg = pm == null ? null : pm * vent.moderate
-  const cigs = pm == null ? null : pm / 22 / 24
   const g = pm == null ? null : (prof?.guidance ?? []).find((x) => pm <= x.maxPm25)
   return {
     pm25: pm, band: science?.national?.band ?? 'watch',
-    dose_ug: doseUg, cigs_equiv: cigs, life_minutes: cigs == null ? null : cigs * 11,
+    dose_ug: doseUg,
     play_budget_min: pm == null ? null : pm <= 15 ? 480 : Math.round(Math.max(5, Math.min(480, 60 * 15 / pm))),
     play_unlimited: pm != null && pm <= 15,
     guidance_th: g?.th ?? 'ติดตามค่าฝุ่นก่อนออกจากบ้าน',
@@ -338,11 +324,6 @@ async function renderPersonal() {
   }
   if (token !== personalToken) return
 
-  // Live payload: { dose_ug, cigs_equiv, life_minutes, play_budget_min,
-  // play_unlimited, guidance: {th,en} }. Draft-contract/fallback shape used
-  // cigs_per_day / life_minutes_per_day / guidance_th — accept both.
-  const cigs = d.cigs_equiv ?? d.cigs_per_day ?? null
-  const lifeMin = d.life_minutes ?? d.life_minutes_per_day ?? null
   const guideTh = d.guidance?.th ?? d.guidance_th ?? d.guidance_en ?? d.guidance?.en ?? ''
   const guideEn = d.guidance?.en ?? d.guidance_en ?? d.guidance_th ?? d.guidance?.th ?? ''
   const playTxt = d.play_unlimited
@@ -355,15 +336,11 @@ async function renderPersonal() {
     <div class="numrow">
       <div class="numcell dose">
         <div class="n">${d.dose_ug == null ? '—' : fmtNum(d.dose_ug, 1)}</div>
-        <div class="l">${tr('µg ฝุ่นจากกิจกรรมกลางแจ้ง 60 นาทีวันนี้ — ฟังดูน้อย แต่คืออนุภาคหลายพันล้านตัว', 'µg of dust from 60 outdoor minutes today — sounds tiny, but it\'s hundreds of billions of particles')}</div>
+        <div class="l">${tr('ปริมาณ PM2.5 ที่คาดว่าจะสูดเข้าไปใน 60 นาทีที่ระดับฝุ่นนี้ (µg)', 'estimated inhaled PM2.5 in 60 minutes at this concentration (µg)')}</div>
       </div>
       <div class="numcell">
         <div class="n">${playTxt}</div>
         <div class="l">${tr('นาทีที่เทียบปริมาณสัมผัสกับ 60 นาทีที่ 15 µg/m³ — ไม่ใช่เวลาปลอดภัยที่รับรอง', 'minutes equivalent to 60 minutes at 15 µg/m³ — not a validated safe-time limit')}</div>
-      </div>
-      <div class="numcell">
-        <div class="n">${cigs == null ? '—' : fmtNum(cigs, 2)}</div>
-        <div class="l">${tr('มวนเทียบเท่าจากชั่วโมงที่เล่นอยู่ข้างนอก · เสียไป', 'cigarette-equivalents from that outdoor hour · costing')}${lifeMin == null ? '' : ` ${fmtNum(lifeMin, 1)} ${tr('นาทีของชีวิต', 'minutes of life')}`}</div>
       </div>
     </div>
     <div class="guidance"><b>${tr('คำแนะนำวันนี้:', 'Today\'s advice:')}</b> ${escapeHtml(store.lang === 'th' ? guideTh : guideEn)}</div>

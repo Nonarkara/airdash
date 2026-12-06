@@ -241,16 +241,16 @@ function renderStatus(snap) {
         pre.textContent = h.scoped ? '' : `${tr('สูงสุด', 'Highest')}: `
         scopeEl.replaceChildren(pre, placeName + (h.estimated ? ` · ${tr('ค่าประมาณ', 'estimate')}` : ''))
       }
-      const line = h.overStandard
-        ? tr('เกินมาตรฐาน 24 ชม. ของไทย (37.5)', 'above the Thai 24-hour standard (37.5)')
-        : tr('ยังไม่เกินมาตรฐาน 24 ชม. ของไทย (37.5)', 'below the Thai 24-hour standard (37.5)')
+      const line = h.aboveWatchLine
+        ? tr('ค่าล่าสุดสูงกว่าเส้นเฝ้าระวัง 37.5', 'latest value above the 37.5 watch line')
+        : tr('ค่าล่าสุดไม่สูงกว่าเส้นเฝ้าระวัง 37.5', 'latest value at or below the 37.5 watch line')
       const d = p.danger
       const research = d && Number.isFinite(d.score)
         ? tr(`ดัชนีอันตรายเชิงวิจัย ${d.score}/100 (ไม่ใช่ดัชนีคลินิก: PM2.5 × ความร้อน × ความชื้น × เสียง − ฝน)`,
              `Research danger index ${d.score}/100 (not clinical: PM2.5 × heat × humidity × noise − rain)`)
         : ''
       dangerEl.setAttribute('aria-label', `PM2.5 ${Math.round(h.pm25)} µg/m³ · ${level} · ${placeName} · ${line}`)
-      dangerEl.title = [`PM2.5 ${h.pm25.toFixed(1)} µg/m³ · ${level} (${tr('ระดับ AQI ไทย 2566', 'Thai AQI 2023 level')}) · ${placeName}`,
+      dangerEl.title = [`PM2.5 ${h.pm25.toFixed(1)} µg/m³ · ${level} (${tr('ช่วงคัดกรองอ้างอิง AQI ไทย', 'screening band based on Thai AQI')}) · ${placeName}`,
         line, research, tr('แตะเพื่อเปิดจังหวัดนี้', 'tap to open this province')].filter(Boolean).join('\n')
     } else {
       dangerEl.classList.add('band-unknown')

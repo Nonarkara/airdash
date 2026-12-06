@@ -440,22 +440,20 @@ function renderForProvince(province) {
       el('div', { class: 'citizen-wind-note' }, windCaveatText()))
   })() : null
 
-  // SMOKE — fire burning upwind (server/smoke.js via snapshot.smoke). The
-  // ground sensor only says so once the smoke has arrived; this says it
-  // can arrive. Absent key = nothing upwind worth mentioning. The wind
-  // itself is stated in its own block above, so this one carries only the
-  // fires.
+  // Upwind fire detections (server/smoke.js via snapshot.smoke).
+  // Distance-weighted fire power is a screening signal. The wind direction
+  // already appears above, so this block focuses on detections and their scope.
   const smk = snap?.smoke?.[live?.province_code ?? province.code] ?? null
   const smokeWrap = smk ? el('div', { class: `citizen-smoke smoke-${smk.level}` },
     el('div', { class: 'citizen-section-head' },
       el('span', { 'aria-hidden': 'true' }, '🔥 '),
-      tr('ไฟเหนือลม · ควันอาจพัดมา', 'fire upwind · smoke may drift in')),
+      tr('จุดตรวจจับไฟเหนือลม', 'Upwind fire detections')),
     el('div', { class: 'citizen-smoke-line' }, tr(
-      `มีจุดไฟ ${smk.fires} จุด (${smk.mw} MW) ในแนวเหนือลม${smk.km != null ? ` ใกล้สุด ${smk.km} กม.` : ''}${smk.thai_share != null && smk.thai_share < 0.5 ? ' ส่วนใหญ่อยู่นอกประเทศ' : ''}`,
-      `${smk.fires} fire detections upwind (${smk.mw} MW)${smk.km != null ? `, nearest ${smk.km} km` : ''}${smk.thai_share != null && smk.thai_share < 0.5 ? ', mostly across the border' : ''}`)),
+      `${smk.fires} จุด · กำลังการแผ่รังสีถ่วงตามระยะทาง ${smk.mw} MW${smk.km != null ? ` · ใกล้สุด ${smk.km} กม.` : ''}`,
+      `${smk.fires} detections · ${smk.mw} MW distance-weighted fire power${smk.km != null ? ` · nearest ${smk.km} km` : ''}`)),
     el('div', { class: 'citizen-smoke-note' }, tr(
-      smk.level === 'high' ? 'ควันมีโอกาสพัดเข้ามามาก — ปิดหน้าต่างตอนกลางคืน เตรียมหน้ากาก N95' : 'ติดตามค่าฝุ่นช่วงเช้า — ควันมักลงต่ำตอนกลางคืนถึงเช้า',
-      smk.level === 'high' ? 'Smoke is likely to reach you — keep windows shut overnight, have N95 masks ready' : 'Watch the morning readings — smoke settles lowest overnight into the morning')),
+      'สัญญาณสำหรับเฝ้าระวัง ตรวจค่าฝุ่นในพื้นที่ก่อนตัดสินใจ',
+      'Use this as a watch signal. Check local PM2.5 before deciding what to do.')),
   ) : null
 
   const reliefWrap = el('div', { class: 'citizen-relief' })

@@ -23,12 +23,15 @@ check('the worst MEASURED province leads, not the highest composite', h.province
 check('the number is the PM2.5, not the composite', h.pm25 === 35)
 check('35 µg/m³ is "moderate" in Thai AQI 2023 words', h.name?.en === 'moderate', h.name?.en)
 check('35 µg/m³ is coloured as watch, never as elevated', h.band === 'watch', h.band)
-check('35 µg/m³ is below the standard', h.overStandard === false)
+check('35 µg/m³ is below the dashboard watch line', h.aboveWatchLine === false)
 check('a focused province is shown even when it is cleaner', headlineReading(rows, '50').province.province_code === '50')
 check('a GISTDA value is flagged as an estimate', headlineReading(rows, '50').estimated === true)
 check('a missing PM2.5 is never the headline', headlineReading([rows[3]]) === null)
 check('ties go to the higher composite', headlineReading([{ province_code: 'a', pm25: 40, danger: { score: 50 } }, { province_code: 'b', pm25: 40, danger: { score: 70 } }]).province.province_code === 'b')
-check('over 37.5 is over the standard and elevated', (() => { const x = headlineReading([{ province_code: 'a', pm25: 41 }]); return x.overStandard && x.band === 'elevated' })())
+check('an hourly estimate can cross the watch line and retains its provenance', (() => {
+  const x = headlineReading([{ province_code: 'a', pm25: 41, pm25_source: 'gistda_satellite' }])
+  return x.aboveWatchLine && x.band === 'elevated' && x.estimated
+})())
 check('every Thai AQI level maps to a band the chip can colour', [1, 2, 3, 4, 5].every((l) => ['normal', 'watch', 'elevated', 'high'].includes(LEVEL_BAND[l])))
 
 // wiring: the header uses it and no longer picks the province by the composite
@@ -42,7 +45,9 @@ check('the chip label says PM2.5, not DANGER', /id="danger-kind">PM2\.5</.test(o
 const story = readFileSync(new URL('../public/js/story.js', import.meta.url), 'utf8')
 const strip = story.slice(story.indexOf('async function renderAlertStrip'), story.indexOf('// ── 2 · PERSONA'))
 check('the story banner no longer turns red on any 24-h alert', !/\/api\/alerts/.test(strip), 'it said "Hazardous" on a calm evening')
-check('the story banner is driven by current PM2.5 above the 37.5 standard', /p\.pm25 > 37\.5/.test(strip) && /p\.pm25 > 75/.test(strip))
+check('the story screen still flags elevated and high PM2.5', /p\.pm25 > 37\.5/.test(strip) && /p\.pm25 > 75/.test(strip))
+check('Thai and English header and story wording describe a watch line', [header, strip].every((s) =>
+  s.includes('เส้นเฝ้าระวัง') && s.includes('watch line') && !/เกินมาตรฐาน|above the Thai.*standard/.test(s)))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

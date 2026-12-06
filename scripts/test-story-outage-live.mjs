@@ -17,7 +17,7 @@ try {
     ? route.fulfill({ json: { risk: { national: {}, provinces: [{ stagnation_comp: null }, {}] } } }) : route.continue())
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#persona-card .dose .n')
-  for (const selector of ['#hero-pm', '#cig-num', '#life-min', '#bill-num', '#tax-num', '#vis-km', '#persona-card .dose .n']) {
+  for (const selector of ['#hero-pm', '#cig-num', '#bill-num', '#tax-num', '#vis-km', '#persona-card .dose .n']) {
     assert.equal((await page.locator(selector).innerText()).trim(), '—', selector)
   }
   assert.match(await page.locator('#bandchip').innerText(), /No current PM reading/)

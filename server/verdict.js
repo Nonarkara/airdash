@@ -67,22 +67,14 @@ const CHECKLIST = {
   ],
 }
 
-/**
- * Honest "how much time do you have" window from the same signals that set
- * the level. Returns null when there is no time-bound threat (safe days).
- * hours is the lower edge of the window — the UI treats 0 as "NOW".
- */
-function threatWindow(level, { pm25, fc48, stagnant }) {
-  if (level === 'danger') {
-    return { th: 'ตอนนี้ — อากาศมีผลต่อสุขภาพแล้ว', en: 'NOW — the air is already affecting health', hours: 0 }
+// A current PM2.5 report can justify action now. Composite scores and
+// stagnation alone cannot establish a dust arrival time.
+function threatWindow(pm25, forecast) {
+  if (pm25 >= PM_UNHEALTHY) {
+    return { th: 'ค่าฝุ่นล่าสุดสูงถึงเส้นเฝ้าระวัง', en: 'Latest PM2.5 meets the watch line', hours: 0 }
   }
-  if (level === 'prepare') {
-    if ((pm25 ?? 0) >= PM_UNHEALTHY) return { th: 'ตอนนี้', en: 'NOW', hours: 0 }
-    return { th: 'ภายใน 24 ชม.', en: 'within 24h', hours: 24 }
-  }
-  if (level === 'watch') {
-    if ((fc48 ?? 0) >= PM_UNHEALTHY || stagnant) return { th: 'ช่วง 24–48 ชม. ข้างหน้า', en: 'over the next 24–48h', hours: 48 }
-    return null
+  if (forecast >= PM_UNHEALTHY) {
+    return { th: 'ช่วงพยากรณ์สองวัน', en: 'Two-day model outlook', hours: 48 }
   }
   return null
 }
@@ -115,9 +107,16 @@ export function provinceVerdict(p, sat = null, near = null) {
   // to still describe reality.
   const NEAR_FRESH_MS = 6 * 3600_000
   const nearAir = Array.isArray(near) ? near : []
-  const freshNear = nearAir.filter((s) =>
-    s && Number.isFinite(s.pm25) && s.lat != null &&
-    (!s.obs_time || Date.now() - new Date(s.obs_time).getTime() < NEAR_FRESH_MS))
+  const now = Date.now()
+  const freshNear = nearAir.filter((s) => {
+    if (!s || !Number.isFinite(s.pm25) || !Number.isFinite(s.lat)) return false
+    const ts = s.obs_time
+    if (typeof ts !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(ts)) return false
+    // 5 minutes of clock skew is tolerable. SQLite offset-free stamps are ICT.
+    const offset = /(?:Z|[+-]\d{2}:\d{2})$/i.test(ts) ? '' : '+07:00'
+    const age = now - Date.parse(ts.replace(' ', 'T') + offset)
+    return age >= -300000 && age < NEAR_FRESH_MS
+  })
   const nearestVeryBad = freshNear.find((s) => s.pm25 >= PM_VERY_UNHEALTHY)
   const nearestBad = freshNear.find((s) => s.pm25 >= PM_UNHEALTHY)
   const hasCurrentAir = Number.isFinite(pm25) || freshNear.length > 0
@@ -251,19 +250,19 @@ export function provinceVerdict(p, sat = null, near = null) {
     prepare: { th: 'ควรป้องกันตัว', en: 'Protect yourself' },
     danger:  { th: 'ฝุ่นระดับวิกฤต', en: 'Critical dust level' },
   }[level]
-  const missingAir = !hasCurrentAir && level === 'watch'
+  const latestPm = Math.max(pm25 ?? 0, nearestVeryBad?.pm25 ?? nearestBad?.pm25 ?? 0)
 
   return {
     level,
     data_available: hasCurrentAir,
-    head_th: missingAir ? 'ยังไม่มีค่าฝุ่นปัจจุบัน' : HEAD.th,
-    head_en: missingAir ? 'Current air quality unavailable' : HEAD.en,
+    head_th: hasCurrentAir ? HEAD.th : 'ยังไม่มีค่าฝุ่นปัจจุบัน',
+    head_en: hasCurrentAir ? HEAD.en : 'Current PM2.5 unavailable',
     // Was 3. Five mid-tier reasons now compete for the slots; with 3 a real
     // contributor lost the coin-flip on which survived (same fix as
     // FloodDash v4.22.0). risk.js and the citizen panel render this list
     // directly — bump both together if this ever changes again.
     reasons: reasons.slice(0, 5),
-    window: threatWindow(level, { pm25, fc48, stagnant }),
+    window: threatWindow(latestPm, fc48),
     action_th: ACTIONS[level].th, action_en: ACTIONS[level].en,
     checklist: CHECKLIST[level],
     disclaimer_th: DISCLAIMER.th,
@@ -357,8 +356,8 @@ export function nationalVerdict(risk) {
   }
   return {
     level: 'safe',
-    th: 'ภาพรวมประเทศ: อากาศดี',
-    en: 'Nationwide: good air',
+    th: 'ค่าฝุ่นต่ำในพื้นที่ที่มีรายงาน',
+    en: 'Low PM2.5 in reporting areas',
     reasons: [],
     action_th: 'ไม่ต้องทำอะไรเป็นพิเศษ — เปิดลิงก์เช็กอีกครั้งพรุ่งนี้',
     action_en: 'Nothing to do right now — check your city link again tomorrow',
@@ -367,8 +366,8 @@ export function nationalVerdict(risk) {
     // Say only what the data shows: PM2.5 is low. The old text asserted good
     // ventilation, a wind/mixing claim this branch never checks (and made even
     // while the weather feed was down, audit 2026-09-28).
-    disclaimer_th: 'ค่าฝุ่นต่ำทั่วประเทศในขณะนี้',
-    disclaimer_en: 'PM2.5 is low across the country right now',
+    disclaimer_th: 'ตรวจค่าฝุ่นในพื้นที่ของคุณ ข้อมูลอาจไม่ครอบคลุมทุกพื้นที่',
+    disclaimer_en: 'Check local PM2.5. Reporting coverage varies by area.',
   }
 }
 
