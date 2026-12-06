@@ -249,7 +249,7 @@ function renderQuickSelect() {
   ]
   const wrap = el('div', { class: 'citizen-quick' })
 
-  // 1. Geolocation button — primary action, full width, teal
+  // 1. Geolocation button — primary action sized to its label and explanation
   const geoBtn = el('button', {
     class: 'citizen-geo-btn', type: 'button',
     onclick: useGeolocation,

@@ -768,7 +768,7 @@
 .citizen-quick { margin-bottom: 8px; }
 .citizen-geo-btn {
   display: flex; align-items: center; gap: 8px;
-  width: 100%; min-height: 44px; padding: 8px 10px;
+  width: fit-content; max-width: 100%; min-height: 44px; padding: 8px 10px;
   background: var(--th-deep); color: #fff;
   border: 0; border-radius: 4px;
   font: inherit; cursor: pointer; text-align: left;
@@ -793,8 +793,6 @@
   font-size: 10.5px; opacity: 0.7; display: block; font-weight: 400;
   margin-top: 1px; line-height: 1.2;
 }
-.citizen-geo-btn .citizen-geo-lbl,
-.citizen-geo-btn .citizen-geo-sub { flex: 1; }
 .citizen-geo-btn.busy { background: var(--ink-mid); cursor: progress; }
 .citizen-geo-btn.fail { background: var(--th-red); }
 
