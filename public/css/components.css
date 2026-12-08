@@ -2144,6 +2144,11 @@ html[lang="en"] #boot .boot-explainer.en { display: block; }
 #boot .boot-sponsor img {
   height: 22px; width: auto; max-width: 80px; object-fit: contain;
 }
+#boot .boot-sponsor img.boot-depa-mark {
+  width: 42px; height: 42px;
+  background-color: #fff;
+  opacity: 1;
+}
 #boot .boot-sponsor small { font-weight: 400; color: var(--ink-mid); }
 #boot .boot-sponsor--text {
   /* Data sources without a proper logo get a small bordered pill. The

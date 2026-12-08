@@ -1,6 +1,6 @@
 // Bilingual helper — Thai first, always. Signage shows both; dynamic text
 // follows the selected language.
-import { store } from './state.js?v=2.4.140'
+import { store } from './state.js?v=2.4.142'
 
 export function tr(th, en) {
   return store.lang === 'th' ? th : en

@@ -133,7 +133,6 @@ header {
 .header-partner-depa { height: 24px; width: auto; max-width: 88px; }
 .header-partner-sct { height: 30px; width: 30px; }
 .header-partner-axiom-retl { height: 34px; width: auto; max-width: 112px; }
-.header-partner-slic { height: 28px; width: 28px; }
 .header-partner-rcad { height: 24px; width: auto; max-width: 104px; }
 /* (Header shed ladder lives at the END of this file — it must come after
    every base display rule it overrides, or the cascade re-shows what it
@@ -1928,7 +1927,7 @@ body.mode-citizen #pane-citizen:not([hidden]) { display: flex !important; }
    About panel at every width; the focus dropdown's city jumps stay
    available via search and the left-rail city cards. */
 @media (max-width: 1680px) {
-  .header-partner-axiom-retl, .header-partner-slic, .header-partner-rcad { display: none; }
+  .header-partner-axiom-retl, .header-partner-rcad { display: none; }
   .header-partners { gap: 10px; padding: 0 10px; }
 }
 @media (max-width: 1440px) {

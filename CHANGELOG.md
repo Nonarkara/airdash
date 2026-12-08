@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > it solved. If a feature is in the code but not in this log, it is in the
 > wrong place.
 
+## [2.4.142] — 2026-12-08
+
+- Use depa AirDash and credit Mobile AI. Lead with current PM₂.₅ and link the WHO 24-hour guideline.
+
+## [2.4.141] — 2026-12-07 — depa AirDash identity
+
+- Use depa AirDash on Air Story, the operations dashboard, the install guide, and app metadata. Show the dark blue and yellow depa mark on a white square during loading.
+- Update partner credits and the link to depa FloodDash.
+
 ## [2.4.140] — 2026-11-18 — the front page stops calling a calm evening "Hazardous"
 
 - **Air Story banner now describes the measured air now.** It turned red — "🔴 Hazardous air in some areas" — whenever any severity-2 alert had fired anywhere in 24 h. Most of those are single-hour station or satellite-fusion peaks; the preprint found only about a quarter of station alerts and none of the GISTDA ones were followed by a bad day. On 18 Nov it said "Hazardous" while the same page said "Right now: good · PM2.5 19". It now names the provinces whose current PM2.5 is above the Thai 24-hour standard (37.5), orange, and turns red only above 75 ("🟠 Nakhon Pathom: above the Thai health standard right now — what to do"). Guard added to `scripts/test-headline.mjs`.
@@ -1231,7 +1240,7 @@ second product generation, and makes the generation visible in the UI.
   new version?".
 * **Header partner-logo plate** on Mission Control — the same mark set
   FloodDash carries (depa · Smart City Thailand Office · Axiom+ReTL ·
-  SLIC · RCAD) on one solid white plate, shedding progressively on
+  former co-brand · RCAD) on one solid white plate, shedding progressively on
   narrow viewports (full credits remain on the boot screen and About
   panel at every width).
 * **Research paper: "AirDash 2.0 — What Changed Since 1.0"** — an

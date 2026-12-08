@@ -343,7 +343,6 @@ direct-upload รายละเอียดและหน้าต่างพ
 
 ### Standards bodies (หน่วยงานมาตรฐาน)
 
-* **SLIC** — Smart Living Industry Cluster
 * **RCAD** — Research and Innovation Acceleration Agency
 
 ### Data providers (แหล่งข้อมูลสาธารณประโยชน์)

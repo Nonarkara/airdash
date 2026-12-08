@@ -1,4 +1,4 @@
-import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.140'
+import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.142'
 // LIFE-SAVING ADDITIONS FOR THE CITIZEN PANEL
 // =============================================
 // This module extends the citizen (EASY) panel with four action-oriented
@@ -41,10 +41,10 @@ import { readPreference, writePreference, removePreference } from '../preference
 // 7-year-old the panel is meant to help has an even shorter attention
 // span. The English side uses a registered-nurse register: warm,
 // direct, never preachy. "Don't" is reserved for emergencies.
-import { store } from '../state.js?v=2.4.140'
-import { tr } from '../i18n.js?v=2.4.140'
-import { el } from '../fmt.js?v=2.4.140'
-import { getJson } from '../cache.js?v=2.4.140'
+import { store } from '../state.js?v=2.4.142'
+import { tr } from '../i18n.js?v=2.4.142'
+import { el } from '../fmt.js?v=2.4.142'
+import { getJson } from '../cache.js?v=2.4.142'
 
 // ── 1. PERSONA SELECTOR + SPECIFIC ADVICE ─────────────────────────────────
 
@@ -128,37 +128,13 @@ function writePersona(id) {
   else writePreference(PERSONA_KEY, JSON.stringify(id))
 }
 
-// Returns "20 นาที" / "20 min" — the persona's play budget at the
-// current pm25. Pulls from /api/science/personal. Returns null if the
-// science API hasn't loaded yet; the calling code shows a "loading…"
-// placeholder in that case.
-async function fetchPlayBudget(province, personaId) {
-  if (!province?.code) return null
-  try {
-    const j = await getJson(
-      `/api/science/personal?province=${encodeURIComponent(province.code)}&profile=${personaId === 'heart' ? 'adult' : personaId}`,
-      5 * 60_000,
-    )
-    if (!j?.resolved) return null
-    return {
-      playBudgetMin: j.play_budget_min,
-      playUnlimited: j.play_unlimited,
-      pm25: j.resolved.pm25,
-      band: j.band,
-    }
-  } catch { return null }
-}
+
 
 // "20 นาที" / "20 min" — short human form. Used in the persona card.
-function playBudgetText(min, unlimited, lang) {
-  if (unlimited) return tr('ค่าฝุ่นต่ำกว่าระดับอ้างอิง', 'PM is below the comparison level')
-  if (min == null) return tr('ยังไม่มีค่าฝุ่นสด', 'No current PM reading')
-  if (lang === 'th') return `${min} นาที เทียบกับ 60 นาทีที่ 15 µg/m³ — ไม่ใช่เวลาปลอดภัยที่รับรอง`
-  return `${min} min equals the dose of 60 min at 15 µg/m³ — not a validated safe-time limit`
-}
+
 
 // Renders the persona selector + the active persona's specific advice
-// + play budget. Embedded in the citizen panel between the "head" and
+// Embedded in the citizen panel between the "head" and
 // the generic advice row.
 export async function renderPersonaSection(province, band) {
   const head = el('div', { class: 'citizen-section-head' },
@@ -198,8 +174,6 @@ export async function renderPersonaSection(province, band) {
   // Active persona card — only shown if a persona is selected
   let personaCard = null
   if (current) {
-    const budget = await fetchPlayBudget(province, current.id)
-    const budgetText = budget ? playBudgetText(budget.playBudgetMin, budget.playUnlimited, store.lang) : null
     personaCard = el('div', { class: 'citizen-persona-card' },
       el('div', { class: 'citizen-persona-head' },
         el('span', { class: 'citizen-persona-card-emoji' }, current.emoji),
@@ -207,15 +181,6 @@ export async function renderPersonaSection(province, band) {
           el('div', { class: 'citizen-persona-card-title' }, tr(current.label_th, current.label_en)),
           el('div', { class: 'citizen-persona-card-risk' }, tr(current.risk_th, current.risk_en)),
         ),
-      ),
-      // Play budget is the single most actionable number for parents
-      // of young kids, pregnant women, seniors — anyone managing
-      // someone else's exposure. "20 min outside, then inside" is the
-      // kind of number that gets remembered and acted on.
-      budgetText && el('div', { class: 'citizen-persona-budget' },
-        el('div', { class: 'citizen-persona-budget-lbl' },
-          tr('เวลาเทียบปริมาณสัมผัส', 'Dose-equivalent time')),
-        el('div', { class: 'citizen-persona-budget-num' }, budgetText),
       ),
       // Persona-specific action — different from the generic advice.
       // The persona-aware version is what the science engine already

@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AIR STORY — ปอดของคุณวันนี้ · Your lungs today | AirDash 3.0</title>
-<meta name="description" content="เรื่องเล่าของอากาศวันนี้สำหรับเด็กฉลาดและผู้ใหญ่ที่อยากรู้ — วันนี้ปอดคุณสูบบุหรี่ไปกี่มวนแล้ว แค่หายใจเฉย ๆ · Today's air as a story: how many cigarettes did your lungs smoke just by breathing?">
+<title>AIR STORY — ปอดของคุณวันนี้ · Your lungs today | depa AirDash 3.0</title>
+<meta name="description" content="ข้อมูลฝุ่น PM₂.₅ แหล่งข้อมูล และพยากรณ์สำหรับประเทศไทย · PM₂.₅ observations, data sources and forecasts for Thailand.">
 <link rel="canonical" href="https://air.nonarkara.org/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://air.nonarkara.org/">
-<meta property="og:title" content="AIR STORY — ปอดของคุณวันนี้ · Your lungs today">
-<meta property="og:description" content="Today's air, told as a story a smart kid and a journalist both love. Live PM2.5 for Thailand, translated into cigarettes, minutes of life, and school lunches.">
+<meta property="og:title" content="AIR STORY — ปอดของคุณวันนี้ · Your lungs today | depa AirDash">
+<meta property="og:description" content="Current PM₂.₅ readings, forecasts and source information for Thailand.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/brand/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/img/brand/apple-touch-icon.png">
-<link rel="stylesheet" href="/css/tokens.css?v=2.4.140">
-<link rel="stylesheet" href="/css/story.css?v=2.4.140">
+<link rel="stylesheet" href="/css/tokens.css?v=2.4.142">
+<link rel="stylesheet" href="/css/story.css?v=2.4.142">
 <style>
 /* Slim live-alert strip — appears under the hero only when the air is
    dangerous somewhere (sev≥2 alert in the last 24h) or the viewed area is
@@ -36,12 +36,12 @@
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0E4A5E">
-<link rel="stylesheet" href="/css/brand.css?v=2.4.140">
+<link rel="stylesheet" href="/css/brand.css?v=2.4.142">
 </head>
 <body class="story">
 
 <header class="story-chrome">
-  <a class="brand" href="/" aria-label="AirDash 3.0 — หน้าแรก · Home"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-color.png" width="36" height="22" alt=""></picture><span>AIR<span class="dot">·</span><span class="accent">STORY</span><span class="ver" title="AirDash 3.0">3.0</span></span></a>
+  <a class="brand" href="/" aria-label="depa AirDash 3.0 — หน้าแรก · Home"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-color.png" width="36" height="22" alt=""></picture><span>depa <span class="accent">AirDash</span><span class="ver" title="depa AirDash 3.0">3.0</span></span></a>
   <div class="spacer"></div>
   <div class="langtoggle" id="langtoggle" role="group" aria-label="ภาษา · Language">
     <button data-lang="th" type="button" aria-pressed="false">ไทย</button>
@@ -73,29 +73,14 @@
            data-i18n-title="วงกลมหายใจ — สีตามระดับค่าฝุ่นตอนนี้|Breathing circle — tinted by the current dust band"
            aria-label="breathing circle"></div>
       <div>
-        <div class="bignum" id="cig-num" aria-live="polite">—</div>
-        <div class="cig-line" data-i18n="วันนี้ปอดคุณ “สูบบุหรี่” ไปแล้วเท่านี้ — แค่หายใจเฉย ๆ|Your lungs “smoked” this much today — just by breathing">วันนี้ปอดคุณ “สูบบุหรี่” ไปแล้วเท่านี้ — แค่หายใจเฉย ๆ</div>
+        <div class="bignum" id="hero-pm" aria-live="polite">—</div>
+        <div class="cig-line" data-i18n="ค่าฝุ่น PM₂.₅ ที่ระบบแสดงขณะนี้|Current PM₂.₅ shown by AirDash">ค่าฝุ่น PM₂.₅ ที่ระบบแสดงขณะนี้</div>
       </div>
     </div>
 
     <div class="verdict" id="verdict" aria-live="polite"></div>
 
-    <p class="explainer" data-i18n="นักวิทยาศาสตร์มีกฎคร่อง ๆ: ฝุ่น PM2.5 เฉลี่ย 22 µg/m³ ทั้งวัน ≈ สูบบุหรี่ 1 มวน (Berkeley Earth) — เราใช้กฎนี้แปลค่าฝุ่นสดให้เป็นเรื่องที่ทุกคนเข้าใจ|Scientists have a rule of thumb: a full day at PM2.5 22 µg/m³ ≈ one cigarette (Berkeley Earth). We use it to translate live dust readings into something everyone understands.">นักวิทยาศาสตร์มีกฎคร่อง ๆ: ฝุ่น PM2.5 เฉลี่ย 22 µg/m³ ทั้งวัน ≈ สูบบุหรี่ 1 มวน (Berkeley Earth) — เราใช้กฎนี้แปลค่าฝุ่นสดให้เป็นเรื่องที่ทุกคนเข้าใจ</p>
-
-    <div class="numrow">
-      <div class="numcell">
-        <div class="n" id="life-min">—</div>
-        <div class="l" data-i18n="นาทีของชีวิตที่หายไปวันนี้ (ประมาณการจากงานวิจัยสาธารณสุข)|minutes of life lost today (public-health estimate)">นาทีของชีวิตที่หายไปวันนี้ (ประมาณการจากงานวิจัยสาธารณสุข)</div>
-      </div>
-      <div class="numcell">
-        <div class="n" id="hero-pm">—</div>
-        <div class="l" data-i18n="PM2.5 เฉลี่ยตอนนี้ — เกณฑ์ WHO คือ 15 ต่อวัน|average PM2.5 right now — the WHO daily guideline is 15">PM2.5 เฉลี่ยตอนนี้ — เกณฑ์ WHO คือ 15 ต่อวัน</div>
-      </div>
-    </div>
-
-    <div class="bandchip" id="bandchip"><span class="pip" aria-hidden="true"></span><span class="txt">…</span></div>
-
-    <a class="scrollcue" href="#ch-persona"><span data-i18n="เลื่อนลงเพื่อฟังต่อ|scroll for the story">เลื่อนลงเพื่อฟังต่อ</span><span class="arrow" aria-hidden="true">↓</span></a>
+    <p class="explainer"><a href="https://www.who.int/news/item/07-09-2022-who-releases-new-repository-of-resources-for-air-quality-management" data-i18n="เกณฑ์ WHO สำหรับ PM₂.₅ เฉลี่ย 24 ชั่วโมงคือ 15 µg/m³|WHO’s 24-hour PM₂.₅ guideline is 15 µg/m³">เกณฑ์ WHO สำหรับ PM₂.₅ เฉลี่ย 24 ชั่วโมงคือ 15 µg/m³</a></p>
   </section>
 
   <!-- Live alert strip — hidden unless /api/alerts has an active sev≥2
@@ -295,9 +280,9 @@
   <div class="srcline" data-i18n="ข้อมูลสดจาก กรมควบคุมมลพิษ (PCD/Air4Thai) · GISTDA · สสน. (HII) · Open-Meteo/CAMS · NOAA — อัปเดตทุก 10 นาที–3 ชม.|Live data from PCD/Air4Thai · GISTDA · HII · Open-Meteo/CAMS · NOAA — refreshed every 10 min–3 h.">ข้อมูลสดจาก กรมควบคุมมลพิษ (PCD/Air4Thai) · GISTDA · สสน. (HII) · Open-Meteo/CAMS · NOAA — อัปเดตทุก 10 นาที–3 ชม.</div>
   <div data-i18n="ไม่มีข้อมูลจำลอง — ทุกค่ามาจากสถานีวัดจริง ถ้าส่วนไหนวัดไม่ได้ เราบอกตรง ๆ ว่าไม่มีข้อมูล|No mock data — every reading comes from a real station, and where nothing is measured we say so plainly.">ไม่มีข้อมูลจำลอง — ทุกค่ามาจากสถานีวัดจริง ถ้าส่วนไหนวัดไม่ได้ เราบอกตรง ๆ ว่าไม่มีข้อมูล</div>
   <div class="data-freshness" id="data-freshness" role="status" aria-live="polite"></div>
-  <div>AirDash 3.0 · AIR STORY v2.2.0-story2 · depa / Smart City Thailand Office</div>
+  <div>depa AirDash 3.0 · AIR STORY v2.2.0-story2 · depa / Smart City Thailand Office</div>
 </footer>
 
-<script type="module" src="/js/story.js?v=2.4.140"></script>
+<script type="module" src="/js/story.js?v=2.4.142"></script>
 </body>
 </html>

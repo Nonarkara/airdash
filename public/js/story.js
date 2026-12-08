@@ -1,4 +1,4 @@
-import { readPreference, writePreference } from './preferences.js?v=2.4.140'
+import { readPreference, writePreference } from './preferences.js?v=2.4.142'
 // ────────────────────────────────────────────────────────────────────────────
 // AIR STORY — the new front door. A scroll narrative about TODAY's air for
 // smart kids and curious adults. Not a dashboard: one question per chapter,
@@ -6,11 +6,11 @@ import { readPreference, writePreference } from './preferences.js?v=2.4.140'
 // back to /api/science. Unavailable readings stay unknown while the page
 // retries; reference formulas remain available for explanation.
 // ────────────────────────────────────────────────────────────────────────────
-import { store, on, setLang, emit } from './state.js?v=2.4.140'
-import { tr, paintChrome, LEVEL_NAME, pm25Level } from './i18n.js?v=2.4.140'
-import { getJson } from './cache.js?v=2.4.140'
-import { fmtNum, escapeHtml } from './fmt.js?v=2.4.140'
-import { initDataFreshness } from './dataFreshness.js?v=2.4.140'
+import { store, on, setLang, emit } from './state.js?v=2.4.142'
+import { tr, paintChrome, LEVEL_NAME, pm25Level } from './i18n.js?v=2.4.142'
+import { getJson } from './cache.js?v=2.4.142'
+import { fmtNum, escapeHtml } from './fmt.js?v=2.4.142'
+import { initDataFreshness } from './dataFreshness.js?v=2.4.142'
 
 const $ = (sel) => document.querySelector(sel)
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -130,20 +130,12 @@ function countUp(node, target, format, dur = 1400) {
 function renderHero() {
   const pm = currentPm25()
   const level = currentLevel()
-  const r = row() ?? {}
-  const cigs = r.cigs_per_day ?? (pm != null ? pm / 22 : null)
-  const lifeMin = r.life_minutes_per_day ?? (cigs != null ? cigs * 11 : null)
-
   // Breathing tint follows the live band.
   const tint = BREATH_VAR[level] ?? 'var(--ink-mid)'
   document.documentElement.style.setProperty('--breath-now', tint)
   const breath = $('#breath')
   if (breath) breath.style.setProperty('--breath', tint)
 
-  setHtml($('#cig-num'), cigs == null
-    ? '—'
-    : `${fmtNum(cigs, 1)} <span class="unit">${tr('มวน', 'cigarettes')}</span>`)
-  setText($('#life-min'), lifeMin == null ? '—' : fmtNum(lifeMin, 0))
   setText($('#hero-pm'), pm == null ? '—' : `${fmtNum(pm, 0)} µg/m³`)
 
   const chip = $('#bandchip')
@@ -338,32 +330,15 @@ async function renderPersonal() {
   }
   if (token !== personalToken) return
 
-  // Live payload: { dose_ug, cigs_equiv, life_minutes, play_budget_min,
-  // play_unlimited, guidance: {th,en} }. Draft-contract/fallback shape used
-  // cigs_per_day / life_minutes_per_day / guidance_th — accept both.
-  const cigs = d.cigs_equiv ?? d.cigs_per_day ?? null
-  const lifeMin = d.life_minutes ?? d.life_minutes_per_day ?? null
   const guideTh = d.guidance?.th ?? d.guidance_th ?? d.guidance_en ?? d.guidance?.en ?? ''
   const guideEn = d.guidance?.en ?? d.guidance_en ?? d.guidance_th ?? d.guidance?.th ?? ''
-  const playTxt = d.play_unlimited
-    ? tr('ต่ำกว่าระดับอ้างอิง', 'below reference')
-    : (d.play_budget_min == null ? '—' : fmtNum(d.play_budget_min, 0))
-
   card.innerHTML = `
     <div class="who">${escapeHtml(who)}</div>
     <div class="blurb">${escapeHtml(blurb)}</div>
     <div class="numrow">
       <div class="numcell dose">
         <div class="n">${d.dose_ug == null ? '—' : fmtNum(d.dose_ug, 1)}</div>
-        <div class="l">${tr('µg ฝุ่นจากกิจกรรมกลางแจ้ง 60 นาทีวันนี้ — ฟังดูน้อย แต่คืออนุภาคหลายพันล้านตัว', 'µg of dust from 60 outdoor minutes today — sounds tiny, but it\'s hundreds of billions of particles')}</div>
-      </div>
-      <div class="numcell">
-        <div class="n">${playTxt}</div>
-        <div class="l">${tr('นาทีที่เทียบปริมาณสัมผัสกับ 60 นาทีที่ 15 µg/m³ — ไม่ใช่เวลาปลอดภัยที่รับรอง', 'minutes equivalent to 60 minutes at 15 µg/m³ — not a validated safe-time limit')}</div>
-      </div>
-      <div class="numcell">
-        <div class="n">${cigs == null ? '—' : fmtNum(cigs, 2)}</div>
-        <div class="l">${tr('มวนเทียบเท่าจากชั่วโมงที่เล่นอยู่ข้างนอก · เสียไป', 'cigarette-equivalents from that outdoor hour · costing')}${lifeMin == null ? '' : ` ${fmtNum(lifeMin, 1)} ${tr('นาทีของชีวิต', 'minutes of life')}`}</div>
+        <div class="l">${tr('µg จากกิจกรรมกลางแจ้ง 60 นาทีที่ความเข้มข้นตามที่แสดง', 'µg estimated for 60 minutes of outdoor activity at the displayed concentration')}</div>
       </div>
     </div>
     <div class="guidance"><b>${tr('คำแนะนำวันนี้:', 'Today\'s advice:')}</b> ${escapeHtml(store.lang === 'th' ? guideTh : guideEn)}</div>
@@ -642,7 +617,8 @@ function renderForest() {
 function renderReceipts() {
   const host = $('#formula-wall')
   if (!host) return
-  const formulas = science?.meta?.formulas ?? []
+  const withheld = ['life_minutes', 'minutes', 'aqli', 'play_budget']
+  const formulas = (science?.meta?.formulas ?? []).filter((f) => !withheld.includes(f.id))
   if (!formulas.length) {
     host.innerHTML = `<div class="nullstate">${tr('กำลังรอสูตรจากเซิร์ฟเวอร์…', 'Waiting for the formula wall from the server…')}</div>`
     return

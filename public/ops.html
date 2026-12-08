@@ -3,39 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AIRDASH 3.0 — เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย · Thailand Air Quality & Dust Watch</title>
+<title>depa AirDash 3.0 — เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย · Thailand Air Quality & Dust Watch</title>
 <meta name="description" content="ข้อมูลเฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทยแบบเรียลไทม์ พร้อมค่าฝุ่นรายสถานี ความเสี่ยงรายจังหวัด และโอกาสฝนช่วยล้างฝุ่น · Live Thailand air quality, local PM2.5 risk and rain-washout outlook.">
 <link rel="canonical" href="https://air.nonarkara.org/ops.html">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://air.nonarkara.org/ops.html">
-<meta property="og:title" content="AIRDASH 3.0 — Thailand Air Quality & Dust Watch">
+<meta property="og:title" content="depa AirDash 3.0 — Thailand Air Quality & Dust Watch">
 <meta property="og:description" content="Live PM2.5 conditions, local risk and rain-washout outlook across Thailand.">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="AIRDASH 3.0 — Thailand Air Quality & Dust Watch">
+<meta name="twitter:title" content="depa AirDash 3.0 — Thailand Air Quality & Dust Watch">
 <meta name="twitter:description" content="Live PM2.5 conditions, local risk and rain-washout outlook across Thailand.">
 <link rel="icon" type="image/png" sizes="32x32" href="/img/brand/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/img/brand/apple-touch-icon.png">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="/css/tokens.css?v=2.4.140">
-<link rel="stylesheet" href="/css/layout.css?v=2.4.140">
-<link rel="stylesheet" href="/css/components.css?v=2.4.140">
-<link rel="stylesheet" href="/css/city-dashboard.css?v=2.4.140">
-<link rel="stylesheet" href="/css/witness.css?v=2.4.140">
+<link rel="stylesheet" href="/css/tokens.css?v=2.4.142">
+<link rel="stylesheet" href="/css/layout.css?v=2.4.142">
+<link rel="stylesheet" href="/css/components.css?v=2.4.142">
+<link rel="stylesheet" href="/css/city-dashboard.css?v=2.4.142">
+<link rel="stylesheet" href="/css/witness.css?v=2.4.142">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0E4A5E">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebSite","name":"AirDash","url":"https://air.nonarkara.org/","description":"Live Thailand air quality and dust watch — PM2.5, local risk and rain-washout outlook."}
+{"@context":"https://schema.org","@type":"WebSite","name":"depa AirDash","url":"https://air.nonarkara.org/","description":"Live Thailand air quality and dust watch — PM2.5, local risk and rain-washout outlook."}
 </script>
-<link rel="stylesheet" href="/css/brand.css?v=2.4.140">
-<link rel="stylesheet" href="/css/instrument-header.css?v=2.4.140">
-<link rel="stylesheet" href="/css/research-desk.css?v=2.4.140">
+<link rel="stylesheet" href="/css/brand.css?v=2.4.142">
+<link rel="stylesheet" href="/css/instrument-header.css?v=2.4.142">
+<link rel="stylesheet" href="/css/research-desk.css?v=2.4.142">
 </head>
 <body>
 
 <div id="boot" role="status" aria-live="polite" aria-busy="true" aria-label="กำลังโหลดข้อมูลสด · Loading live data">
   <div class="sign" style="text-align:center">
     <picture class="airdash-mark airdash-boot-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-color.png" width="36" height="22" alt=""></picture>
-    <div class="th" style="font-size:26px;font-weight:800;letter-spacing:-0.01em;font-family:var(--font-display)">AIR<span style="color:#3A8A6E">·</span><span style="color:#0E4A5E">DASH</span> <span style="font-size:12px;font-weight:700;vertical-align:super;color:#fff;background:#0E4A5E;border-radius:3px;padding:1px 6px;letter-spacing:0.08em">3.0</span></div>
+    <div class="th" style="font-size:26px;font-weight:800;letter-spacing:-0.01em;font-family:var(--font-display)">depa <span style="color:#3A8A6E">AirDash</span></div>
     <div class="en" data-i18n="กำลังเชื่อมต่อข้อมูลสด…|Connecting live pipelines…">connecting live pipelines · กำลังเชื่อมต่อข้อมูลสด</div>
   </div>
   <div class="bar"><div></div></div>
@@ -64,7 +64,7 @@
        and who's funding the work. Three tiers:
          1. Steward     — depa (under whom the project lives)
          2. Partner     — Smart City Thailand Office, Axiom+ReTL
-         3. Standards   — SLIC, RCAD
+         3. Standards   — RCAD
          4. Data        — PCD/Air4Thai, TMD, HII rain gauges, Open-Meteo,
                           CAMS/Copernicus, NOAA CPC, NASA GIBS/GPM,
                           RainViewer, JAXA GSMaP (text-based until we have
@@ -76,7 +76,7 @@
     <div class="boot-sponsor-row boot-sponsor-row--steward">
       <span class="boot-sponsor-label" data-th="ดำเนินการโดย · STEWARD">ดำเนินการโดย · STEWARD</span>
       <a class="boot-sponsor" href="https://depa.or.th" target="_blank" rel="noopener">
-        <img src="/img/depa.png" alt="depa — Digital Economy Promotion Agency">
+        <img src="/img/depa-mark.png" class="boot-depa-mark" width="42" height="42" alt="depa — Digital Economy Promotion Agency">
         <span>depa<br><small>Digital Economy Promotion Agency</small></span>
       </a>
     </div>
@@ -91,12 +91,12 @@
         <span>Axiom + ReTL</span>
       </span>
     </div>
+    <div class="boot-sponsor-row">
+      <span class="boot-sponsor-label">ผู้สนับสนุน · PATRON</span>
+      <span class="boot-sponsor">Mobile AI</span>
+    </div>
     <div class="boot-sponsor-row boot-sponsor-row--standards">
       <span class="boot-sponsor-label" data-th="มาตรฐาน · STANDARDS">มาตรฐาน · STANDARDS</span>
-      <span class="boot-sponsor" data-th="SLIC — Smart Living Industry Cluster">
-        <img src="/img/slic.webp" alt="SLIC">
-        <span>SLIC</span>
-      </span>
       <span class="boot-sponsor" data-th="RCAD — Research and Innovation Acceleration Agency">
         <img src="/img/rcad-mark.svg" alt="RCAD">
         <span>RCAD</span>
@@ -122,7 +122,7 @@
     <div class="aqistripe"></div>
 
     <div class="brand">
-      <h1 class="name"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-color.png" width="36" height="22" alt=""></picture><span>AIR<span class="dot">·</span><span class="accent">DASH</span><span class="ver">3.0</span></span></h1>
+      <h1 class="name"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-color.png" width="36" height="22" alt=""></picture><span>depa <span class="accent">AirDash</span><span class="ver">3.0</span></span></h1>
       <div class="sub" data-i18n="เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย|Thailand Air Quality & Dust Watch · 24/7 live data">เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย · 24/7 LIVE DATA</div>
       <div class="sub-short" data-i18n="PM2.5 · AQI · 24/7 สด|PM2.5 · AQI · 24/7 LIVE">PM2.5 · AQI · 24/7 สด</div>
     </div>
@@ -131,7 +131,7 @@
          one solid white plate (several logos ship a baked-in white box;
          on pure white they melt into a single team instead of cropped
          rectangles). Three tiers: steward (depa), partners (Smart City
-         Thailand Office, Axiom+ReTL), standards (SLIC, RCAD). Hidden
+         Thailand Office, Axiom+ReTL), standards (RCAD). Hidden
          progressively on narrow viewports (see layout.css) — the boot
          screen and About panel keep the full credits everywhere. -->
     <!-- .header-partners markup removed 2026-09-01, finishing the job its
@@ -292,7 +292,7 @@
          dust today may need flood data next monsoon, so the two dashboards
          link to each other rather than making the reader hunt for a URL. -->
     <a id="flooddash-btn" href="https://flood.nonarkara.org" target="_blank" rel="noopener"
-       data-i18n-title="ไปที่ฟลัดแดช (เฝ้าระวังน้ำท่วม)|Open FloodDash (flood watch, sister project)"><span class="lbl">FloodDash</span></a>
+       data-i18n-title="ไปที่ฟลัดแดช (เฝ้าระวังน้ำท่วม)|Open depa FloodDash (flood watch, sister project)"><span class="lbl">depa FloodDash</span></a>
 
     <button id="about-btn" data-i18n-title="เกี่ยวกับโครงการ|about this project"><span class="lbl" data-i18n="เกี่ยวกับ|About">เกี่ยวกับ</span></button>
     </div><!-- /.hd-tools -->
@@ -479,7 +479,7 @@
 <div id="about-overlay" hidden role="dialog" aria-modal="true" aria-label="AirDash information and fire briefing">
   <div class="about-head">
     <div class="sign">
-      <span class="th" data-i18n="เกี่ยวกับ AirDash|About AirDash">เกี่ยวกับ AirDash</span>
+      <span class="th" data-i18n="เกี่ยวกับ depa AirDash|About depa AirDash">เกี่ยวกับ depa AirDash</span>
       <span class="en">ABOUT THIS PROJECT</span>
     </div>
     <div class="about-tabs">
@@ -522,14 +522,6 @@
   </div>
 </footer>
 
-    <!-- Hero image — the project poster. Same artwork as the GitHub README hero.
-         Lives at the top of the about panel so a first-time visitor who
-         opens About sees the project identity immediately. Sits above the
-         owner card so the photo and bio don't have to fight for attention. -->
-    <section class="about-hero">
-      <img src="/img/hero-thumb.png" alt="Dr Non's AIRDASH — Thailand's Air Quality Dashboard"
-           loading="lazy" width="1200" height="800">
-    </section>
     <!-- Owner block: Dr Non Arkaraprasertkul -->
     <section class="about-card about-owner">
       <img class="about-portrait" src="/img/portrait.jpg" alt="ดร.นน อัครประเสริฐกุล · Dr Non Arkaraprasertkul" width="96" height="96">
@@ -790,6 +782,7 @@
           <div class="partner-meta">Ladprao Hills, Bangkok · <a href="https://smartcitythailand.or.th" target="_blank" rel="noopener">smartcitythailand.or.th</a></div>
         </div>
       </div>
+      <p class="partner-meta" data-th="ผู้สนับสนุน · Mobile AI" data-en="Patron · Mobile AI">ผู้สนับสนุน · Mobile AI</p>
     </section>
 
     <!-- Sister project — FloodDash shares the same backbone and steward.
@@ -905,6 +898,6 @@
 </div>
 
 <script src="/vendor/leaflet/leaflet.js"></script>
-<script type="module" src="/js/boot.js?v=2.4.140"></script>
+<script type="module" src="/js/boot.js?v=2.4.142"></script>
 </body>
 </html>

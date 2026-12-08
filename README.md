@@ -401,7 +401,6 @@ immediately knows "is this real?" and "who's behind it?".
 
 ### Standards bodies
 
-* **SLIC** — Smart Living Industry Cluster
 * **RCAD** — Research and Innovation Acceleration Agency
 
 ### Data providers (the public-interest feed)
