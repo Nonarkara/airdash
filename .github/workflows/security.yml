@@ -1,5 +1,8 @@
 # Report-only security scan. Findings are uploaded to code scanning and
 # written to the job summary. They do not fail this workflow.
+# Run 47900321851 (2026-12-07 19:23Z) failed at startup during the GitHub
+# Actions disruption (status incident 53t083fsgv4t), not because this file
+# was invalid. Behavior below is unchanged.
 name: Security
 
 on:
