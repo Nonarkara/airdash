@@ -409,6 +409,12 @@ case "$snap_age" in
   *) if [ "$snap_age" -gt 3600 ]; then log "warn: edge mirror /api/snapshot is ${snap_age}s old — snapshots may be too slow to mirror"
      else log "ok: edge mirror holds a ${snap_age}s-old snapshot"; fi ;;
 esac
+# A live, query-free GET replenishes the mirror in the datacenter serving it.
+# Only request the large snapshot when this edge reports it missing or old.
+if [[ "$snap_age" == none ]] || { [[ "$snap_age" == <-> ]] && (( snap_age > 3600 )); }; then
+  curl -fsS -o /dev/null --max-time 32 "https://air.nonarkara.org/api/snapshot" 2>/dev/null ||
+    log "warn: snapshot mirror refresh request failed"
+fi
 # Keep the outage net fresh for the OTHER pages too. The edge mirrors a path
 # only when a visitor hits it with no query string, so on 2026-10-11 the
 # mirrored /api/risk was 3.8 days old. One quiet GET per path per hour.
