@@ -1,14 +1,14 @@
-import { bangkokDate } from '../forecastDate.js?v=2.4.143'
+import { bangkokDate } from '../forecastDate.js?v=2.4.144'
 // 3-day air forecast view — "Where will the dust be in 3 days?"
 // Replays the live watch score with the CAMS PM2.5 forecast replacing the
 // observed ground PM2.5, discounted by expected rain washout per day.
 // Pollutants/ventilation held constant. Honest framing: heuristic
 // indicator, not a model.
-import { on, store } from '../state.js?v=2.4.143'
-import { tr, BAND } from '../i18n.js?v=2.4.143'
-import { fmtNum, el } from '../fmt.js?v=2.4.143'
-import { getJson } from '../cache.js?v=2.4.143'
-import { flyToProvince } from '../map.js?v=2.4.143'
+import { on, store } from '../state.js?v=2.4.144'
+import { tr, BAND } from '../i18n.js?v=2.4.144'
+import { fmtNum, el } from '../fmt.js?v=2.4.144'
+import { getJson } from '../cache.js?v=2.4.144'
+import { flyToProvince } from '../map.js?v=2.4.144'
 
 const BAND_LABEL = {
   normal:   { th: 'ปกติ',     en: 'Normal'   },
