@@ -14,10 +14,11 @@ const TOKEN=readFileSync('public/ops.html','utf8').match(/\?v=(\d+\.\d+\.\d+)/)?
 const Q=TOKEN?`?v=${TOKEN}`:''
 const {store: realStore} = await import(`../public/js/state.js${Q}`)
 realStore.lang='en'
+const {displayPmReading, pmReadingLabel} = await import(`../public/js/pm25Reading.js${Q}`)
 const {windRowText, windBasisLabel} = await import(`../public/js/wind.js${Q}`)
 const src=readFileSync('public/js/panels/hazePlan.js','utf8').replace(/^import .*$/gm,'').replace(/export /g,'')
 const ctx=vm.createContext({store:{lang:'en'},console,AbortSignal,esc:s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
-  windRowText,windBasisLabel})
+  windRowText,windBasisLabel,displayPmReading,pmReadingLabel})
 vm.runInContext(src,ctx)
 let n=0
 for(const [label,expr,want] of [
@@ -58,12 +59,15 @@ const host={isConnected:true,innerHTML:'',querySelector:sel=>{
 },querySelectorAll:()=>mapButtons}
 const events=[]
 ctx.host=host
-ctx.snapshot={risk:{provinces:[{province_code:'50',province_th:'เชียงใหม่',province_en:'Chiang Mai',lat:18.8,lng:99,pm25:12,pm25_source:'air4thai',wind_fc_kmh:10,wind_dir_deg:270,wind_from_th:'ตะวันตก',wind_from_en:'W',wind_towards_deg:90,wind_towards_th:'ตะวันออก',wind_towards_en:'E',wind_basis:'tomorrow-forecast',wind_updated_at:'2026-10-18T00:00'}]}}
+ctx.snapshot={risk:{provinces:[{province_code:'50',province_th:'เชียงใหม่',province_en:'Chiang Mai',lat:18.8,lng:99,pm25:85,pm25_source:'gistda_satellite',pm25_observed_at:new Date(Date.now()-120*60000).toISOString(),pm25_current:null,wind_fc_kmh:10,wind_dir_deg:270,wind_from_th:'ตะวันตก',wind_from_en:'W',wind_towards_deg:90,wind_towards_th:'ตะวันออก',wind_towards_en:'E',wind_basis:'tomorrow-forecast',wind_updated_at:'2026-10-18T00:00'}]}}
 ctx.fetch=async url=>({ok:true,json:async()=>url.includes('smoke')?{available:true,provinces:[{code:'50',wind_dir_deg:270,wind_from_th:'ตะวันตก',wind_from_en:'W',wind_towards_deg:90,wind_towards_th:'ตะวันออก',wind_towards_en:'E',upwind_fires:3,wind_basis:'tomorrow-forecast',wind_updated_at:'2026-10-18T00:00'}],fire_cells:[{lat:18,lng:98,detections:3}]}:url.includes('forecast')?{provinces:[{code:'50',forecast:{pm25_d0:15,pm25_d1:45,pm25_d2:30}}]}:{provinces:[]}})
 ctx.CustomEvent=class{constructor(type,{detail}){this.type=type;this.detail=detail}}
 ctx.window={dispatchEvent:e=>events.push(e),matchMedia:()=>({matches:false})}
 await vm.runInContext('load(host,snapshot)',ctx)
 assert.match(host.innerHTML,/data-state="prepare"/)
+assert.match(host.innerHTML,/Last reported PM2\.5/)
+assert.match(host.innerHTML,/85 µg\/m³/)
+assert.doesNotMatch(host.innerHTML,/data-state="protect"/)
 assert.match(host.innerHTML,/15 → 45 → 30/)
 // The wind line comes from the RISK row now — the canonical contract, with
 // the speed the risk payload carries and the smoke engine does not.
