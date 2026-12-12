@@ -121,9 +121,10 @@ const panelHeadHtml = opsHtml.match(/<div class="panel-head">([\s\S]*?)<\/div>\s
 check('the ranking panel head has ONE heading, not two',
   !/<div class="eyebrow"[^>]*>[^<]*จัดอันดับ/.test(panelHeadHtml),
   'an eyebrow repeating the title verbatim is a second heading for one idea')
-check('the ranking panel head carries a LIVE tag instead',
-  /class="live-tag"/.test(panelHeadHtml) && /data-i18n="สด\|LIVE"/.test(panelHeadHtml),
-  'the tag carries the one thing the title cannot say: that it refreshes')
+check('the ranking panel head carries a status label driven by observation freshness',
+  /id="left-eyebrow"/.test(panelHeadHtml) && /class="freshness-label"/.test(panelHeadHtml)
+    && /#left-eyebrow/.test(read('public/js/dataFreshness.js')),
+  'the label has to reflect the evidence age when the page stays open')
 
 check('the mode note rides beside the mode switch, not above it',
   /\.rank-mode-block\s*\{[^}]*display:\s*flex/.test(css) && /\.rank-mode-note\s*\{[^}]*flex:\s*1/.test(css),

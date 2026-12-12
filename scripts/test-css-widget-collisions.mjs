@@ -30,7 +30,6 @@ const ALLOWED = {
   badge: 'the same severity chip in feeds, detail and search',
   'cctv-sampled-frame': 'the same <img> of a sampled camera frame',
   'citizen-loading-dot': 'the same loading dots in the citizen panel and its life panel',
-  pip: 'the same LIVE dot; its two rules are scoped to different containers',
   sw: 'the same colour swatch in the layer control',
 }
 
