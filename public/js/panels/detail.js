@@ -1,3 +1,4 @@
+import { displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 // Left-rail drill-down: province detail (its AQ stations) or a single
 // station with a 72-hour chart from /api/series. Charts are zero-dep canvas
 // via /js/chart.js so they re-render cheaply when new snapshots arrive.
@@ -172,13 +173,14 @@ export function showProvinceDetail(p) {
       el('div', { class: 'eyebrow' }, tr('สถานีวัดคุณภาพอากาศ', 'AIR-QUALITY STATIONS')),
       stations.length === 0 ? el('div', { class: 'detail-kv' }, tr('ไม่มีสถานีในจังหวัดนี้', 'no stations here')) :
       stations.map((s) => {
-        const lv = pm25Lv(s.pm25)
+        const reading = displayStationPmReading(s)
+        const lv = reading?.current ? pm25Lv(reading.value) : null
         return el('div', {
-          class: 'detail-kv', style: 'cursor:pointer',
+          class: 'detail-kv', style: 'cursor:pointer', title: pmReadingLabel(reading),
           onclick: () => { flyToStation(s); showStationDetail('air4thai', s) },
         },
-          el('span', {}, el('span', { class: `badge lv${lv || 1}`, style: 'margin-right:6px' }, lv ? '●' : '·'), tr(s.name_th, s.name_en)),
-          el('span', { class: 'v' }, s.pm25 !== null && s.pm25 !== undefined ? `${fmtNum(s.pm25, 0)} µg` : (s.aqi !== null && s.aqi !== undefined ? `AQI ${fmtNum(s.aqi, 0)}` : '—')))
+          el('span', {}, el('span', { class: lv ? `badge lv${lv}` : 'badge', style: 'margin-right:6px' }, lv ? '●' : '·'), tr(s.name_th, s.name_en)),
+          el('span', { class: 'v' }, reading ? `${fmtNum(reading.value, 1)} µg/m³` : (s.aqi !== null && s.aqi !== undefined ? `AQI ${fmtNum(s.aqi, 0)}` : '—')))
       })),
     rains.length > 0 ? el('div', { class: 'detail-block' },
       el('div', { class: 'eyebrow' }, tr('ฝนสะสมสูงสุด 24 ชม. (ช่วยล้างฝุ่น)', 'TOP RAIN 24H (WASHOUT)')),
@@ -212,8 +214,9 @@ export async function showStationDetail(source, s, metric) {
   current = { type: 'station', source, station: s, metric: m }
   show()
 
+  const reading = source === 'air4thai' ? displayStationPmReading(s) : null
   const info = [
-    s.pm25 !== undefined && s.pm25 !== null ? ['PM2.5', `${fmtNum(s.pm25, 1)} µg/m³`] : null,
+    reading ? ['PM2.5', `${fmtNum(reading.value, 1)} µg/m³ · ${pmReadingLabel(reading)}`] : null,
     s.pm10 !== undefined && s.pm10 !== null ? ['PM10', `${fmtNum(s.pm10, 1)} µg/m³`] : null,
     s.o3 !== undefined && s.o3 !== null ? ['O₃', `${fmtNum(s.o3, 1)} ppb`] : null,
     s.aqi !== undefined && s.aqi !== null ? ['AQI', fmtNum(s.aqi, 0)] : null,

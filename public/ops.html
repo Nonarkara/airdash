@@ -39,8 +39,8 @@
     <div class="en" data-i18n="กำลังเชื่อมต่อข้อมูลสด…|Connecting live pipelines…">connecting live pipelines · กำลังเชื่อมต่อข้อมูลสด</div>
   </div>
   <div class="bar"><div></div></div>
-  <div class="boot-explainer th" data-th="ทุกตัวเลขที่นี่เป็นเรียลไทม์จากหน่วยงานภาครัฐ ไม่มีข้อมูลจำลอง — เพราะฉะนั้นการโหลดครั้งแรกอาจใช้เวลาสักครู่ เราดึงข้อมูลสดให้เร็วที่สุดเท่าที่ระบบจะทำได้">
-    ทุกตัวเลขที่นี่เป็นเรียลไทม์จากหน่วยงานภาครัฐ ไม่มีข้อมูลจำลอง — เพราะฉะนั้นการโหลดครั้งแรกอาจใช้เวลาสักครู่ เราดึงข้อมูลสดให้เร็วที่สุดเท่าที่ระบบจะทำได้
+  <div class="boot-explainer th" data-th="กำลังโหลดค่าตรวจวัด ค่าประมาณ และข้อมูลแบบจำลอง ดูแหล่งข้อมูลและเวลาที่กำกับไว้">
+    กำลังโหลดค่าตรวจวัด ค่าประมาณ และข้อมูลแบบจำลอง ดูแหล่งข้อมูลและเวลาที่กำกับไว้
   </div>
   <!-- Stuck-on-boot escape hatch. Hidden by default; revealed after
        6 seconds of being stuck. Critical for phone users on slow
@@ -56,8 +56,8 @@
       <button id="boot-clear-btn" type="button" class="boot-stuck-btn" data-i18n="ล้างแคชแล้วโหลดใหม่|Clear cache &amp; reload">ล้างแคชแล้วโหลดใหม่</button>
     </div>
   </div>
-  <div class="boot-explainer en" data-en="Every figure here is real-time from Thai government sources — no mock data, ever. That means the first load can take a moment; we pull live feeds as fast as the system allows.">
-    Every figure here is real-time from Thai government sources — no mock data, ever. That means the first load can take a moment; we pull live feeds as fast as the system allows.
+  <div class="boot-explainer en" data-en="Loading observations, estimates and model output. Check the source and time beside each value.">
+    Loading observations, estimates and model output. Check the source and time beside each value.
   </div>
   <!-- Sponsor / data-source logos. The boot screen is the first thing a
        user sees, so it's the right place to surface who's behind the data
@@ -123,8 +123,8 @@
 
     <div class="brand">
       <h1 class="name"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-color.png" width="36" height="22" alt=""></picture><span>AIR<span class="dot">·</span><span class="accent">DASH</span><span class="ver">3.0</span></span></h1>
-      <div class="sub" data-i18n="เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย|Thailand Air Quality & Dust Watch · 24/7 live data">เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย · 24/7 LIVE DATA</div>
-      <div class="sub-short" data-i18n="PM2.5 · AQI · 24/7 สด|PM2.5 · AQI · 24/7 LIVE">PM2.5 · AQI · 24/7 สด</div>
+      <div class="sub" data-i18n="เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย|Thailand Air Quality & Dust Watch">เฝ้าระวังฝุ่น PM2.5 และคุณภาพอากาศประเทศไทย</div>
+      <div class="sub-short" data-i18n="PM2.5 · AQI|PM2.5 · AQI">PM2.5 · AQI</div>
     </div>
 
     <!-- Partner marks — the same set FloodDash carries in its header, on
@@ -319,7 +319,7 @@
              asserts the two copies cannot drift. -->
         <div class="en" id="risk-method-note">ดัชนีเฝ้าระวังจากข้อมูลจริง (PM2.5 40% · มลพิษอื่น 10% · แนวโน้ม 15% · พยากรณ์ 20% · การระบายอากาศ 15%) — ไม่ใช่การพยากรณ์</div>
       </div>
-      <span class="live-tag" id="left-eyebrow"><span class="pip" aria-hidden="true"></span><span data-i18n="สด|LIVE">สด</span></span>
+      <span class="live-tag" id="left-eyebrow"><span class="pip" aria-hidden="true"></span><span class="freshness-label">รอข้อมูล</span></span>
     </div>
     <div class="scroll" id="ranking"></div>
     <div class="scroll" id="detail" style="display:none"></div>
@@ -468,7 +468,7 @@
   </nav>
 
   <div id="ticker">
-    <div class="live"><span class="pip"></span> LIVE</div>
+    <div class="live"><span class="pip" aria-hidden="true"></span> <span class="freshness-label">รอข้อมูล</span></div>
     <div class="track"><div class="crawl" id="crawl"></div></div>
   </div>
 

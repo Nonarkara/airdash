@@ -1,3 +1,4 @@
+import { bangkokDate } from '../forecastDate.js?v=2.4.143'
 import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 // Preparation aid: observed/estimated PM, model outlook and upwind-fire evidence
 // stay separate. No smoke arrival time or clean-air destination is invented.
@@ -198,8 +199,10 @@ async function load(host,snapshot) {
   const [smoke,forecast,rain]=results.map(r=>r.status==='fulfilled'?r.value:null)
   const measuredByCode=new Map((sci?.provinces??[]).filter(p=>p?.particle).map(p=>[p.code,p.particle]))
   const sm=new Map((smoke?.available ? smoke.provinces : []).map(p=>[p.code,p]))
-  const fc=new Map((forecast?.provinces??[]).map(p=>[p.code,p]))
-  const rn=new Map((rain?.provinces??[]).map(p=>[p.province_code,p]))
+  const currentForecast = forecast?.target_dates?.[0] === bangkokDate() ? forecast : null
+  const fc=new Map((currentForecast?.provinces??[]).map(p=>[p.code,p]))
+  const currentRain = rain?.target_dates?.[0] === bangkokDate() ? rain : null
+  const rn=new Map((currentRain?.provinces??[]).map(p=>[p.province_code,p]))
   const rows=(snapshot.risk.provinces??[]).filter(p=>/^\d{2}$/.test(p.province_code)).map(p=>{
     const f=fc.get(p.province_code),s=sm.get(p.province_code)
     const values=[f?.forecast?.pm25_d0,f?.forecast?.pm25_d1,f?.forecast?.pm25_d2].filter(Number.isFinite)

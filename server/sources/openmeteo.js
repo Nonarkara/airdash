@@ -1,9 +1,10 @@
+import { bangkokDate, dailyForecastSeries } from '../forecastDays.js'
 // Open-Meteo 3-day weather forecast per province: precipitation amount AND
 // probability (the washout engine's key input), plus wind (ventilation /
 // stagnation proxy). One multi-point call over all 77 province centroids
 // from the DOPA registry (public/geo/provinces.json).
 import { CONFIG } from '../config.js'
-import { fetchJson, nowLocal, num, validNum } from '../util.js'
+import { fetchJson, num, validNum } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { allProvinces } from '../provinces.js'
 
@@ -33,6 +34,7 @@ export default {
     const current = 'temperature_2m,relative_humidity_2m,apparent_temperature'
     const url = `${BASE}?latitude=${lats}&longitude=${lngs}&current=${current}&daily=${daily}&forecast_days=3&timezone=Asia%2FBangkok`
     // 77 province centroids in one call can exceed 20s; allow headroom before backoff.
+    const requestedAt = Date.now()
     const json = await fetchJson(url, { timeoutMs: 45_000 })
     const results = Array.isArray(json) ? json : [json]
     if (results.length !== provinces.length) throw new Error(`Open-Meteo returned ${results.length} points for ${provinces.length} provinces`)
@@ -40,7 +42,9 @@ export default {
     const fetched_at = new Date().toISOString()
     const now = fetched_at
     // Issue-hour timestamp: each 3-hour poll stores a fresh forecast row set.
-    const obs_time = nowLocal().slice(0, 13) + ':00'
+    const receivedAt = Date.parse(fetched_at)
+    const runs = results.map(result => dailyForecastSeries(result?.daily?.time, requestedAt, receivedAt))
+    if (!runs.some(Boolean)) throw new Error('Open-Meteo response has no valid daily dates')
     let added = 0
     let rainyProvinces = 0
     const bestWashout = []
@@ -49,8 +53,9 @@ export default {
       provinces.forEach((p, i) => {
         const d = results[i]?.daily
         const c = results[i]?.current
-        if (!d) return
-        const val = (arr, idx) => (Array.isArray(arr) && Number.isFinite(arr[idx]) ? arr[idx] : null)
+        const obs_time = runs[i]
+        if (!d || !obs_time) return
+        const val = (arr, idx) => (idx < d.time.length && Array.isArray(arr) && Number.isFinite(arr[idx]) ? arr[idx] : null)
         const num = (v) => (Number.isFinite(v) ? v : null)
 
         // Sanity-bound each metric. Open-Meteo's forecast can occasionally
@@ -75,7 +80,7 @@ export default {
         const next48 = sums[0] !== null && sums[1] !== null ? sums[0] + sums[1] : null
         const prob48 = probs[0] !== null && probs[1] !== null ? Math.max(probs[0], probs[1]) : (probs[0] ?? probs[1])
 
-        if (probs[0] !== null && sums[0] !== null &&
+        if (obs_time.startsWith(bangkokDate(receivedAt)) && probs[0] !== null && sums[0] !== null &&
             probs[0] >= 40 && sums[0] >= CONFIG.thresholds.rainWashout24h) {
           rainyProvinces += 1
           bestWashout.push({ p, mm: sums[0], prob: probs[0] })

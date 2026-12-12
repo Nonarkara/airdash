@@ -1,3 +1,4 @@
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 // Operational context beside historical agricultural scars. A wind/fire
 // indicator never becomes a measured PM concentration or a terrain simulation.
 import { store } from '../state.js?v=2.4.143'
@@ -18,6 +19,14 @@ function csvCell(value) {
   const text = value == null ? '' : String(value)
   return `"${(typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? "'" : '') + text.replaceAll('"', '""')}"`
 }
+function briefingReading(live) {
+  const rows = live?.risk?.provinces ?? []
+  const readingFor = row => displayPmReading(row)
+  if (province) return readingFor(rows.find(row => `TH${row.province_code}` === province))
+  return rows.map(readingFor).filter(Boolean)
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.value - a.value)[0] ?? null
+}
+
 function exportBriefing(payload, live, smoke) {
   const rows = [['AirDash local fire briefing', new Date().toISOString()], ['scope', province || 'published provincial coverage'],
     ['historical season', payload.season], ['burn source', payload.source.url], ['burn fetched UTC', payload.source.fetched_at],
@@ -29,10 +38,9 @@ function exportBriefing(payload, live, smoke) {
   if (c) rows.push(['comparison season', c.season], ['paired province-month cells', c.paired_cells],
     ['current matched rai',c.current_rai],['previous matched rai',c.previous_rai],['matched change percent',c.change_pct],
     ['excluded current cells',c.excluded_current_cells],['excluded previous cells',c.excluded_previous_cells])
-  const p = live?.risk?.provinces?.find(p => `TH${p.province_code}` === province)
-  const pm = province ? p?.pm25 : live?.risk?.national?.worstPm25?.ug
-  const pmRow = province ? p : live?.risk?.provinces?.find(p => p.pm25 === pm)
-  rows.push(['latest maximum PM2.5 ug/m3',pm ?? null],['PM source',pmRow?.pm25_source ?? null])
+  const reading = briefingReading(live)
+  rows.push(['latest maximum PM2.5 ug/m3', reading?.value], ['PM source', reading?.source],
+    ['PM observed UTC', reading?.observed_at], ['PM current', reading?.current])
   const s = smoke?.provinces?.find(p => `TH${p.code}` === province)
   if (province) rows.push(['upwind detection count',s?.upwind_fires ?? null],['wind basis',s?.wind_basis ?? null],['wind updated local',s?.wind_updated_at ?? null])
   const blob = new Blob(['\uFEFF'+rows.map(row => row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})
@@ -41,18 +49,14 @@ function exportBriefing(payload, live, smoke) {
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),1000)
 }
 function contextHtml(live, smoke) {
-  const p = live?.risk?.provinces?.find(p => `TH${p.province_code}` === province)
+  const reading = briefingReading(live)
   const s = smoke?.available ? smoke.provinces?.find(p => `TH${p.code}` === province) : null
-  const value = province ? p?.pm25 : live?.risk?.national?.worstPm25?.ug
-  const stations = live?.air?.filter(a => Number.isFinite(a.pm25) && (!province || `TH${a.province_code}` === province)) ?? []
-  const station = stations.find(a => a.pm25 === value)
+  const value = reading?.value
   const pmName = province ? tr('ค่าฝุ่นล่าสุดสูงสุดในจังหวัด', 'Latest provincial maximum PM2.5') : tr('ค่าฝุ่นล่าสุดสูงสุดที่รายงานทั่วประเทศ', 'Latest reported national maximum PM2.5')
-  const source = province ? p?.pm25_source : live?.risk?.provinces?.find(p => p.pm25 === value)?.pm25_source
-  const sourceLabel = source === 'gistda_satellite' ? tr('ค่าประมาณ GISTDA', 'GISTDA estimate') : source === 'air4thai' ? 'PCD / Air4Thai' : '—'
   const smokeText = !province ? tr('เลือกจังหวัดเพื่อดูไฟเหนือลม', 'Select a province for upwind fire context')
     : !s ? tr('ยังไม่มีข้อมูลไฟหรือลมที่ใหม่พอ', 'Recent fire or wind data unavailable')
     : tr(`ตรวจพบ ${n(s.upwind_fires)} จุดในแนวเหนือลม · ${windRowText(s)}`, `${n(s.upwind_fires)} detections upwind · ${windRowText(s)}`)
-  return `<div class="bn-brief-grid"><div><h3>${pmName}</h3><strong>${n(value)} µg/m³</strong><p>${esc(sourceLabel)} · ${tr('เวลาสถานี', 'Station time')} (Asia/Bangkok): ${date(station?.obs_time)}</p></div>
+  return `<div class="bn-brief-grid"><div><h3>${pmName}</h3><strong>${n(value)} µg/m³</strong><p>${esc(pmReadingLabel(reading))}</p></div>
     <div><h3>${tr('ศักยภาพควันพัดมา', 'Potential smoke transport')}</h3><strong>${esc(smokeText)}</strong><p>${tr('ตรวจแหล่งไฟ (UTC)', 'Fire source checked (UTC)')}: ${date(smoke?.fire_source_checked_at)}<br>${tr('ลมพยากรณ์', 'Forecast wind')}: ${s ? `${windBasisLabel(s.wind_basis)} · Open-Meteo` : '—'} · ${date(s?.wind_updated_at)} (Asia/Bangkok)</p></div></div>
     <p class="bn-brief-note">${tr('ตัวชี้ไฟเหนือลม ไม่ใช่ความเข้มข้นฝุ่น ไม่ใช่เส้นทางควันที่จำลองภูเขา และไม่ยืนยันว่าฝุ่นมาจากไฟเหล่านี้', 'Upwind fire indicator, not a PM concentration, terrain-resolved smoke trajectory, or proof these fires caused the measured pollution.')}</p>
     <p>${tr('สร้างบริบทปัจจุบัน (UTC)', 'Current context generated (UTC)')}: ${date(live?.now)}</p>`

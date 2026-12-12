@@ -1,3 +1,5 @@
+import { forecastValue } from '../forecastDate.js?v=2.4.143'
+import { currentPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 // City Dashboard panel — the morphed experience when a focus area is selected.
 // When the user picks a city (or arrives via ?city=X), this panel fetches the
 // full city profile from /api/focus/:id and renders it as a dedicated
@@ -144,7 +146,7 @@ async function renderCityPanel() {
     data.risk ? cityScoreRow(data, L) : null,
 
     // ── Multi-metric pollutant strip ─────────────────────────────────
-    data.multi_metrics ? multiMetricStrip(data.multi_metrics, data.weather, data.forecast, L) : null,
+    data.multi_metrics ? multiMetricStrip(data.multi_metrics, data.weather, data.forecast, L, data.risk) : null,
 
     // ── Nearest stations ─────────────────────────────────────────────
     data.stations?.length ? nearestStations(data.stations, L) : null,
@@ -292,17 +294,18 @@ function cityScoreRow(data, L) {
   )
 }
 
-function multiMetricStrip(mm, weather, forecast, L) {
+function multiMetricStrip(mm, weather, forecast, L, risk) {
+  const pm = currentPmReading(risk)
   const tiles = []
   // Pollutants
   for (const [key, meta] of Object.entries(POLLUTANT_META)) {
-    const val = mm?.[key]
+    const val = key === 'pm25' ? pm?.value : mm?.[key]
     if (val == null || !Number.isFinite(val)) continue
     const band = bandForThreshold(val, meta.thresholds)
-    tiles.push(el('div', { class: `cd-metric-tile ${band}` },
+    tiles.push(el('div', { class: `cd-metric-tile ${band}`, title: key === 'pm25' ? pmReadingLabel(pm) : undefined },
       el('div', { class: 'cd-metric-label' }, meta.en),
       el('div', { class: 'cd-metric-value mono', style: `color:${bandColor(band)}` },
-        fmtNum(val, meta.unit === 'ppm' ? 1 : 0)),
+        fmtNum(val, key === 'pm25' || meta.unit === 'ppm' ? 1 : 0)),
       el('div', { class: 'cd-metric-unit' }, meta.unit),
     ))
   }
@@ -315,8 +318,8 @@ function multiMetricStrip(mm, weather, forecast, L) {
   }
   // CAMS forecast
   if (forecast) {
-    if (forecast.pm25_fc_24h != null) tiles.push(weatherTile(L('คาดวันนี้', 'FC today'), `${fmtNum(forecast.pm25_fc_24h, 0)} µg`, L('พยากรณ์ PM2.5 เฉลี่ยวันนี้', 'PM2.5 forecast, today\'s mean')))
-    if (forecast.pm25_fc_48h != null) tiles.push(weatherTile(L('คาดพรุ่งนี้', 'FC tomorrow'), `${fmtNum(forecast.pm25_fc_48h, 0)} µg`, L('พยากรณ์ PM2.5 เฉลี่ยพรุ่งนี้', 'PM2.5 forecast, tomorrow\'s mean')))
+    if (forecastValue(forecast, 'pm25_fc_24h') !== null) tiles.push(weatherTile(L('คาดวันนี้', 'FC today'), `${fmtNum(forecast.pm25_fc_24h, 0)} µg`, L('พยากรณ์ PM2.5 เฉลี่ยวันนี้', 'PM2.5 forecast, today\'s mean')))
+    if (forecastValue(forecast, 'pm25_fc_48h') !== null) tiles.push(weatherTile(L('คาดพรุ่งนี้', 'FC tomorrow'), `${fmtNum(forecast.pm25_fc_48h, 0)} µg`, L('พยากรณ์ PM2.5 เฉลี่ยพรุ่งนี้', 'PM2.5 forecast, tomorrow\'s mean')))
   }
 
   if (!tiles.length) return null
@@ -338,9 +341,10 @@ function nearestStations(stations, L) {
   return el('div', { class: 'cd-section cd-stations' },
     el('div', { class: 'cd-section-head' }, L('สถานีวัดใกล้สุด', 'NEAREST STATIONS')),
     ...stations.map((s) => {
-      const chip = el('div', { class: 'cd-station-row' },
-        el('span', { class: 'cd-station-pm mono', style: s.pm25 != null ? `color:${bandColor(bandForThreshold(s.pm25, POLLUTANT_META.pm25.thresholds))}` : '' },
-          s.pm25 != null ? fmtNum(s.pm25, 0) : '—'),
+      const reading = displayStationPmReading(s)
+      const chip = el('div', { class: 'cd-station-row', title: pmReadingLabel(reading) },
+        el('span', { class: 'cd-station-pm mono', style: reading?.current ? `color:${bandColor(bandForThreshold(reading.value, POLLUTANT_META.pm25.thresholds))}` : '' },
+          reading ? fmtNum(reading.value, 1) : '—'),
         el('span', { class: 'cd-station-name' }, L(s.name_th, s.name_en ?? s.name_th)),
         el('span', { class: 'cd-station-dist mono' }, s.distance_km != null ? `${s.distance_km} km` : ''),
       )

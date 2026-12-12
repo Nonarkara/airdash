@@ -133,11 +133,11 @@ export function provinceVerdict(p, sat = null, near = null) {
     `Elevated PM2.5 near you: ${nearestBad.name_en ?? nearestBad.name_th} at ${Math.round(nearestBad.pm25)} µg/m³ (~${Math.round(nearestBad.distance_km)} km)`)
 
   if (pm25 !== null && pm25 >= PM_VERY_UNHEALTHY) R(
-    `PM2.5 สูงสุดในจังหวัด ${Math.round(pm25)} µg/m³ — มีผลต่อสุขภาพ`,
-    `Worst PM2.5 in the province: ${Math.round(pm25)} µg/m³ — affecting health`)
+    `PM2.5 สูงสุดในจังหวัด ${Number(pm25.toFixed(1))} µg/m³ — มีผลต่อสุขภาพ`,
+    `Worst PM2.5 in the province: ${Number(pm25.toFixed(1))} µg/m³ — affecting health`)
   else if (pm25 !== null && pm25 >= PM_UNHEALTHY) R(
-    `PM2.5 สูงสุดในจังหวัด ${Math.round(pm25)} µg/m³ — เริ่มมีผลต่อสุขภาพ`,
-    `Worst PM2.5 in the province: ${Math.round(pm25)} µg/m³ — starting to affect health`)
+    `PM2.5 สูงสุดในจังหวัด ${Number(pm25.toFixed(1))} µg/m³ — เริ่มมีผลต่อสุขภาพ`,
+    `Worst PM2.5 in the province: ${Number(pm25.toFixed(1))} µg/m³ — starting to affect health`)
   // Every reason below the "alarm" lines exists for one reason: a Watch
   // Score is 60% non-PM2.5 (pollutants 10 · trend 15 · forecast 20 ·
   // stagnation 15), and each of those components starts SCORING well
@@ -150,8 +150,8 @@ export function provinceVerdict(p, sat = null, near = null) {
   // stagnationScore / PM25_ANCHORS), so a reason appears exactly when a
   // signal starts counting — never a louder threshold chosen separately.
   else if (pm25 !== null && pm25 >= PM_GOOD) R(
-    `PM2.5 สูงสุดในจังหวัด ${Math.round(pm25)} µg/m³ — ปานกลาง (เส้นอากาศดีคือ ${PM_GOOD})`,
-    `Worst PM2.5 in the province: ${Math.round(pm25)} µg/m³ — moderate (the "good" line is ${PM_GOOD})`)
+    `PM2.5 สูงสุดในจังหวัด ${Number(pm25.toFixed(1))} µg/m³ — ปานกลาง (เส้นอากาศดีคือ ${PM_GOOD})`,
+    `Worst PM2.5 in the province: ${Number(pm25.toFixed(1))} µg/m³ — moderate (the "good" line is ${PM_GOOD})`)
   if ((p?.rise_6h_ug ?? 0) >= 15) R(
     `ฝุ่นเพิ่มเร็ว +${Math.round(p.rise_6h_ug)} µg/m³ ใน 6 ชม.`,
     `PM2.5 climbing fast: +${Math.round(p.rise_6h_ug)} µg/m³ in 6h`)

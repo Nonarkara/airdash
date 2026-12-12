@@ -1,4 +1,5 @@
-import { currentPmReading, pmReadingLabel } from './pm25Reading.js?v=2.4.143'
+import { createLiveReader, snapshotResponse } from './liveRead.js?v=2.4.143'
+import { currentPmReading, currentStationPmReading, pmReadingLabel } from './pm25Reading.js?v=2.4.143'
 import { moveMap } from './mapView.js?v=2.4.143'
 import { containDialog } from './dialogFocus.js?v=2.4.143'
 import { readPreference, writePreference } from './preferences.js?v=2.4.143'
@@ -54,11 +55,67 @@ const SNAPSHOT_MS = 5 * 60_000
 // The6s escape hatch remains visible while a useful fallback can still arrive.
 const SNAPSHOT_TIMEOUT_MS = 30_000
 
-async function loadSnapshot() {
-  const res = await fetch('/api/snapshot', { cache: 'no-store', signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) })
-  if (!res.ok) throw new Error(`snapshot HTTP ${res.status}`)
-  store.snapshot = await res.json()
-  emit('snapshot', store.snapshot)
+const snapshotReader = createLiveReader({
+  url: '/api/snapshot', timeout: SNAPSHOT_TIMEOUT_MS,
+  generation: snapshot => snapshot?.now, accepts: snapshotResponse,
+  status(mode) { store.snapshotMode = mode; emit('snapshot-status', mode) },
+  paint(snapshot) {
+    store.snapshot = snapshot
+    emit('snapshot', snapshot)
+    readingSignature = eligibilitySignature()
+  },
+})
+let lastReadAttempt = 0
+let readingSignature = ''
+let batchTimer = null
+let pendingBatch = 0
+
+function loadSnapshot() {
+  lastReadAttempt = Date.now()
+  return snapshotReader.refresh()
+}
+
+function eligibilitySignature() {
+  const now = Date.now()
+  const snapshot = store.snapshot
+  const provinces = (snapshot?.risk?.provinces ?? []).filter(row => currentPmReading(row, now))
+  const stations = (snapshot?.air ?? []).filter(row => currentStationPmReading(row, now))
+  const day = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10)
+  return [day, ...provinces.map(row => row.province_code), '/', ...stations.map(row => row.key ?? row.station_key)].join(',')
+}
+
+function repaintExpiredEvidence() {
+  const signature = eligibilitySignature()
+  if (readingSignature === signature) return
+  readingSignature = signature
+  if (store.snapshot) emit('evidence-age', store.snapshot)
+}
+
+function reportSnapshotFailure(error) {
+  console.warn('snapshot refresh failed:', error)
+}
+
+function queueBatchRefresh(at) {
+  if (!Number.isFinite(at)) return
+  pendingBatch = Math.max(pendingBatch, at)
+  if (batchTimer !== null || document.hidden) return
+  batchTimer = setTimeout(async () => {
+    const batch = pendingBatch
+    pendingBatch = 0
+    try {
+      if (document.hidden) return
+      const result = await loadSnapshot()
+      if (result.time < batch + 60_000) {
+        await new Promise(resolve => setTimeout(resolve,
+          Math.max(0, batch + 66_000 - Date.now()) + Math.random() * 1_000))
+        if (!document.hidden) await loadSnapshot()
+      }
+    } catch (error) { reportSnapshotFailure(error) }
+    finally {
+      batchTimer = null
+      if (pendingBatch) queueBatchRefresh(pendingBatch)
+    }
+  }, 1800)
 }
 
 // A single transient blip (a cold Cloudflare Tunnel connection, a server
@@ -376,8 +433,10 @@ function renderTicker(snap) {
   for (const a of recentWarnings.slice(0, 6)) {
     bits.push(`⚠ ${lang === 'th' ? a.message_th : (a.message_en ?? a.message_th)}`)
   }
-  const worst = snap.risk?.national?.worstCurrentPm25
-  const reading = currentPmReading({ pm25_current: worst }, now)
+  const highest = (snap.risk?.provinces ?? []).map(p => ({ p, reading: currentPmReading(p, now) }))
+    .filter(item => item.reading).sort((a, b) => b.reading.value - a.reading.value)[0]
+  const worst = highest?.p
+  const reading = highest?.reading
   if (reading) {
     const wName = lang === 'th' ? (worst.province_th ?? worst.province_en ?? '—')
       : (worst.province_en ?? worst.province_th ?? '—')
@@ -553,6 +612,7 @@ async function boot() {
   })
 
   on('snapshot', renderTicker)
+  on('evidence-age', renderTicker)
   on('lang', () => { paintChrome(); renderTicker(store.snapshot) })
   on('resync', () => { loadSnapshot().catch((e) => console.warn('snapshot resync failed:', e)); loadTapHistory().catch(() => {}) })
   // The ask-ai button in the header fires this event; we listen here
@@ -567,9 +627,20 @@ async function boot() {
     } catch (e) { console.error('ask-ai:', e) }
   })
   // Refresh aggregates periodically; the tap keeps the feel live in between.
-  setInterval(() => loadSnapshot().catch((e) => console.warn('snapshot refresh failed:', e)), SNAPSHOT_MS)
+  setInterval(() => { if (!document.hidden) loadSnapshot().catch(reportSnapshotFailure) }, SNAPSHOT_MS)
+  setInterval(() => { if (!document.hidden) repaintExpiredEvidence() }, 15_000)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    repaintExpiredEvidence()
+    if (pendingBatch) queueBatchRefresh(pendingBatch)
+    if (Date.now() - lastReadAttempt > 60_000) loadSnapshot().catch(reportSnapshotFailure)
+  })
   // A critical alert refreshes aggregates immediately.
-  on('tap', (e) => { if (e.kind === 'alert' && e.severity >= 2) loadSnapshot().catch((err) => console.warn('alert snapshot refresh failed:', err)) })
+  on('tap', (e) => {
+    if (e.kind === 'alert' && e.severity >= 2) loadSnapshot().catch(reportSnapshotFailure)
+    if (e.kind === 'batch' && ['air4thai', 'gistda_pm25'].includes(e.source) &&
+        Date.now() - Date.parse(e.ts) < SNAPSHOT_MS) queueBatchRefresh(Date.parse(e.ts))
+  })
 
   try {
     await loadSnapshotWithRetry()

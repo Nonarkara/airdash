@@ -1,3 +1,4 @@
+import { bangkokDate } from '../forecastDate.js?v=2.4.143'
 import { currentPmReading, currentStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 import { hazePlanBlock } from './hazePlan.js?v=2.4.143'
 // National analytics panel — the one-screen operator view.
@@ -19,26 +20,28 @@ const BAND_LABEL_EN = {
   normal: 'Normal', watch: 'Watch', elevated: 'Elevated', high: 'Critical',
 }
 
-let lastDaily = null
-let lastDailyFetch = 0
-const DAILY_TTL = 5 * 60_000   // 5-min cache; trend is daily granularity
+const DAILY_TTL = 5 * 60_000
+let paintRevision = 0
 
 export function initAnalytics() {
-  // Initial render once the first snapshot lands.
-  on('snapshot', () => render(store.snapshot))
-  on('lang',     () => render(store.snapshot))
+  for (const event of ['snapshot', 'lang', 'evidence-age', 'snapshot-status']) {
+    on(event, () => render(store.snapshot))
+  }
 }
 
 async function ensureDaily() {
-  const fresh = lastDaily && (Date.now() - lastDailyFetch < DAILY_TTL)
-  if (fresh) return lastDaily
-  try {
-    lastDaily = await getJson('/api/series/daily?days=14', DAILY_TTL)
-    lastDailyFetch = Date.now()
-    return lastDaily
-  } catch {
-    return lastDaily ?? { days: 14, pm25: [], unhealthy: [], rain: [] }
-  }
+  try { return await getJson('/api/series/daily?days=14', DAILY_TTL) }
+  catch { return null }
+}
+
+function calendarSeries(rows, field, today, days = 14) {
+  const byDate = new Map((rows ?? []).map(row => [row.date, row]))
+  return Array.from({ length: days }, (_, i) => {
+    const ms = Date.parse(today) - (days - 1 - i) * 86_400_000
+    const date = new Date(ms).toISOString().slice(0, 10)
+    return { label: date.slice(5), value: byDate.get(date)?.[field] ?? null,
+      highlight: date === today && byDate.has(date) }
+  })
 }
 
 function bandColor(band) {
@@ -59,18 +62,21 @@ async function render(snap) {
   // Strip cross-border spillover entries (e.g. Myanmar HII gauges arrive
   // with 5-digit geocodes like '10499') — real DOPA codes are 2 digits.
   const provs = snap.risk.provinces.filter((p) => p.province_code && p.province_code.length === 2)
-  const n = snap.risk.national ?? {}
+  const revision = ++paintRevision
+  const now = Date.now()
+  const current = provs.map(p => ({ p, reading: currentPmReading(p, now) })).filter(item => item.reading)
   const isEn = store.lang === 'en'
   const L = (th, en) => isEn ? en : th
 
   // ── National aggregates ────────────────────────────────────────────
   const avgRisk = provs.length ? provs.reduce((s, p) => s + (p.score ?? 0), 0) / provs.length : 0
   const elevatedCount = provs.filter((p) => p.band === 'elevated' || p.band === 'high').length
-  const dustLoadPct = n.dustLoadPct ?? 0
-  const dustyCount = n.dustyProvinceCount ?? 0
-  const dustSampled = n.dustSampledCount ?? provs.length
-  const worst = n.worstCurrentPm25
-  const worstReading = currentPmReading({ pm25_current: worst })
+  const dustSampled = current.length
+  const dustyCount = current.filter(({ reading }) => reading.value >= 25).length
+  const dustLoadPct = dustSampled ? Math.round(dustyCount * 100 / dustSampled) : null
+  const highest = current.sort((a, b) => b.reading.value - a.reading.value)[0]
+  const worst = highest?.p
+  const worstReading = highest?.reading
 
   // ── Top-5 lists ─────────────────────────────────────────────────────
   const topRisk = topN(provs, 'score', 5)
@@ -80,22 +86,13 @@ async function render(snap) {
 
   // ── 14-day daily aggregates ────────────────────────────────────────
   const daily = await ensureDaily()
-  const pmSeries = (daily?.pm25 ?? [])
-    .map((r) => ({
-      label: r.date?.slice(5) ?? '',  // MM-DD
-      value: r.max_ug ?? 0,
-      avg: r.avg_ug ?? 0,
-    }))
-    .reverse()  // oldest → newest, with the most recent bar in alt color
-  const rainSeries = (daily?.rain ?? [])
-    .map((r) => ({
-      label: r.date?.slice(5) ?? '',
-      value: r.max_mm ?? 0,
-    }))
-    .reverse()
-  const unhealthyToday = (daily?.unhealthy ?? [])[0] ?? null
-  const maxPmDaily = pmSeries.length ? Math.max(...pmSeries.map((r) => r.value)) : 0
-  const maxRainDaily = rainSeries.length ? Math.max(...rainSeries.map((r) => r.value)) : 0
+  if (revision !== paintRevision) return
+  const today = bangkokDate()
+  const pmSeries = calendarSeries(daily?.ground, 'max_ug', today)
+  const rainSeries = calendarSeries(daily?.rain, 'max_mm', today)
+  const groundToday = daily?.ground?.find(row => row.date === today)
+  const maxPmDaily = Math.max(0, ...pmSeries.map(row => row.value ?? 0))
+  const maxRainDaily = Math.max(0, ...rainSeries.map(row => row.value ?? 0))
 
   // ── Render host ────────────────────────────────────────────────────
   host.replaceChildren(
@@ -112,8 +109,8 @@ async function render(snap) {
         sub: worstReading ? `${L(worst.province_th ?? '', worst.province_en ?? worst.province_th ?? '')} · ${pmReadingLabel(worstReading)}` : L('ไม่มีข้อมูลปัจจุบัน', 'no current data'),
         color: '#C8453A' },
       { th: 'จังหวัดฝุ่นเกินเกณฑ์', en: 'DUST LOAD',
-        value: dustLoadPct + '%',
-        sub: L(`${dustyCount} / ${dustSampled} จังหวัด ≥ 25 µg/m³`, `${dustyCount} / ${dustSampled} provinces ≥ 25 µg/m³`),
+        value: dustLoadPct === null ? '—' : dustLoadPct + '%',
+        sub: !dustSampled ? L('ไม่มีจังหวัดที่มีค่า PM2.5 ปัจจุบัน', 'No provinces with current PM2.5') : L(`${dustyCount} / ${dustSampled} จังหวัด ≥ 25 µg/m³`, `${dustyCount} / ${dustSampled} provinces ≥ 25 µg/m³`),
         color: '#2D7A8C' },
       { th: 'คะแนนเฉลี่ยทั้งประเทศ', en: 'NATIONAL AVG RISK',
         value: fmtNum(avgRisk, 0) + '/100',
@@ -123,7 +120,7 @@ async function render(snap) {
 
     listsRow(topRisk, topPm, topRain, L),
 
-    chartRow(pmSeries, unhealthyToday, L),
+    chartRow(pmSeries, groundToday, L),
 
     rainChartRow(rainSeries, L),
 
@@ -204,12 +201,12 @@ function el(tag, attrs = {}, ...children) {
 function headerRow(snap, L) {
   const now = snap.now ? new Date(snap.now) : new Date()
   const dateStr = now.toLocaleDateString(L('th-TH', 'en-US'),
-    { day: 'numeric', month: 'short', year: 'numeric' })
+    { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' })
   const v = snap.risk?.national_verdict
   return el('div', { class: 'ana-head' },
     el('div', { class: 'ana-eyebrow' }, L('สรุปสถานการณ์ฝุ่นประเทศไทย', 'THAILAND AIR QUALITY SITUATION')),
     el('div', { class: 'ana-sub' },
-      L('ข้อมูลสด', 'Live') + ' · ' + dateStr),
+      (store.snapshotMode === 'retained' || store.snapshotMode === 'mirror' ? L('ข้อมูลครั้งก่อน', 'Last known snapshot') : L('ภาพรวมวันที่', 'Snapshot date')) + ' · ' + dateStr),
     // Plain-language national one-liner — the "so what" for the whole country.
     v ? el('div', { class: `ana-verdict pv-${v.level}` }, L(v.th, v.en)) : null,
   )
@@ -254,7 +251,7 @@ function severeRow(snap, L) {
       },
         el('span', { class: 'ana-severe-ug' }, `${fmtNum(reading.value, 1)} µg`),
         el('span', { class: 'ana-severe-name' },
-          `${L(s.name_th, s.name_en ?? s.name_th)} · ${L(s.province_th ?? '', s.province_en ?? s.province_th ?? '')}`))
+          `${[...new Set([L(s.name_th, s.name_en ?? s.name_th), L(s.province_th, s.province_en ?? s.province_th)].filter(Boolean))].join(' · ')}`))
       chip.addEventListener('click', () => emit('station-select', { source: 'air4thai', station: s }))
       return chip
     }))
@@ -297,18 +294,17 @@ function listsRow(topRisk, topPm, topRain, L) {
   )
 }
 
-function chartRow(pmSeries, unhealthyToday, L) {
+function chartRow(pmSeries, groundToday, L) {
   return el('div', { class: 'ana-card' },
     el('div', { class: 'ana-card-head' },
-      el('div', { class: 'ana-card-title' }, L('PM2.5 สูงสุดรายวัน — 14 วัน', 'DAILY MAX PM2.5 — 14 DAYS')),
-      el('div', { class: 'ana-card-sub' }, L('แท่งสีแดง = วันนี้', 'red bar = today')),
+      el('div', { class: 'ana-card-title' }, L('PM2.5 สูงสุดรายวันจากสถานีภาคพื้น · 14 วัน', 'DAILY GROUND PM2.5 MAX · 14 DAYS')),
+      el('div', { class: 'ana-card-sub' }, L('µg/m³ · วันนี้ยังไม่ครบวัน · ช่องว่างคือไม่มีข้อมูล', 'µg/m³ · Today is partial · gaps have no data')),
     ),
     el('canvas', { id: 'ana-bar', class: 'ana-bar' }),
-    unhealthyToday
-      ? el('div', { class: 'ana-meta' },
-          L(`สถานีเกินเกณฑ์วันนี้: ${unhealthyToday.unhealthy ?? 0} แห่ง · อันตราย ${unhealthyToday.very_unhealthy ?? 0} แห่ง`,
-            `Unhealthy stations today: ${unhealthyToday.unhealthy ?? 0} · very unhealthy ${unhealthyToday.very_unhealthy ?? 0}`))
-      : null,
+    el('div', { class: 'ana-meta' }, groundToday
+      ? L(`วันนี้ · ${groundToday.above_watch}/${groundToday.reporting} สถานี ≥37.5 · ${groundToday.above_high} ≥75 µg/m³`,
+          `Today · ${groundToday.above_watch}/${groundToday.reporting} stations ≥37.5 · ${groundToday.above_high} ≥75 µg/m³`)
+      : L('วันนี้ยังไม่มีรายงานจากสถานีภาคพื้น', 'No ground station reports today')),
     // ^ note: this is a single-language template with two numbers — the L
     //   args are each fully in one language, so the toggle works correctly.
   )
@@ -318,7 +314,7 @@ function rainChartRow(rainSeries, L) {
   if (!rainSeries.length) return null
   return el('div', { class: 'ana-card' },
     el('div', { class: 'ana-card-head' },
-      el('div', { class: 'ana-card-title' }, L('ฝน 24 ชม. สูงสุดรายวัน — บริบทฝนล้างฝุ่น', 'DAILY MAX RAIN — WASHOUT CONTEXT')),
+      el('div', { class: 'ana-card-title' }, L('ฝน 24 ชม. สูงสุดรายวัน — บริบทฝนล้างฝุ่น', 'DAILY MAX OF GAUGES’ ROLLING 24-HOUR RAIN')),
       el('div', { class: 'ana-card-sub' }, L('ฝน ≥5 มม. เริ่มชะล้างฝุ่นได้', 'rain ≥5 mm starts scrubbing dust')),
     ),
     el('canvas', { id: 'ana-rain', class: 'ana-bar' }),

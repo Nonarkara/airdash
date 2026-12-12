@@ -1,4 +1,5 @@
-import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
+import { forecastValue } from '../forecastDate.js?v=2.4.143'
+import { currentPmReading, displayPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.143'
 // Citizen-mode panel — what ordinary people need to see in 30 seconds.
 // Surfaces the four questions that matter during a dust episode:
@@ -76,7 +77,7 @@ export function initCitizen() {
     // numbers froze at page load). pm25 is what the picker shows (2026-11-18).
     const fresh = (s?.risk?.provinces ?? []).map((p) => ({
       th: p.province_th, en: p.province_en, code: p.province_code,
-      score: p.score, band: p.band, lat: p.lat, lng: p.lng, pm25: p.pm25,
+      score: p.score, band: p.band, lat: p.lat, lng: p.lng, pm25: currentPmReading(p)?.value,
     }))
     if (fresh.length) PROVINCE_INDEX = fresh
     // URL ?city= deep link: someone shared a link to "your city's dashboard".
@@ -102,6 +103,7 @@ export function initCitizen() {
     paint(box)
   })
   on('lang', () => paint(box))
+  on('evidence-age', () => paint(box))
   on('my-province-changed', () => paint(box))
   paint(box)
 
@@ -651,14 +653,15 @@ function pm25Color(v) {
 function stationCard(s) {
   const km = s.distance_km?.toFixed?.(1) ?? '?'
   const gmaps = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`
-  const freshness = s.pm25_time ? ago(s.pm25_time) : tr('ไม่มีข้อมูลล่าสุด', 'no recent data')
+  const reading = displayStationPmReading(s)
+  const freshness = pmReadingLabel(reading)
   return el('a', { class: 'citizen-shelter citizen-station', href: gmaps, target: '_blank', rel: 'noopener' },
     el('div', { class: 'citizen-shelter-name' },
-      el('span', { class: 'citizen-station-dot', style: `display:inline-block;width:10px;height:10px;margin-right:6px;background:${pm25Color(s.pm25)}` }),
+      el('span', { class: 'citizen-station-dot', style: `display:inline-block;width:10px;height:10px;margin-right:6px;background:${pm25Color(reading?.current ? reading.value : null)}` }),
       tr(s.name_th, s.name_en) || '—'),
     el('div', { class: 'citizen-shelter-meta' },
-      s.pm25 !== null && s.pm25 !== undefined
-        ? `PM2.5 ${fmtNum(s.pm25, 0)} µg/m³ · ${freshness}`
+      reading
+        ? `PM2.5 ${fmtNum(reading.value, 1)} µg/m³ · ${freshness}`
         : freshness,
       ` · ${tr('ห่าง', '~')} ${km} ${tr('กม.', 'km')}`,
     ),
@@ -670,13 +673,16 @@ function stationCard(s) {
 function shareFactLines(live) {
   if (!live) return { th: [], en: [] }
   const th = [], en = []
-  if (Number.isFinite(live.pm25)) {
-    th.push(`PM2.5 ${Math.round(live.pm25)} µg/m³`)
-    en.push(`PM2.5 ${Math.round(live.pm25)} µg/m³`)
+  const current = currentPmReading(live)
+  if (current) {
+    const evidence = `PM2.5 ${current.value} µg/m³ · ${current.observed_at}`
+    th.push(evidence)
+    en.push(evidence)
   }
-  if (Number.isFinite(live.pm25_fc_48h) && live.pm25_fc_48h >= 15) {
-    th.push(`พยากรณ์พรุ่งนี้ ~${Math.round(live.pm25_fc_48h)} µg/m³`)
-    en.push(`tomorrow's forecast ~${Math.round(live.pm25_fc_48h)} µg/m³`)
+  const tomorrow = forecastValue(live, 'pm25_fc_48h')
+  if (tomorrow >= 15) {
+    th.push(`พยากรณ์พรุ่งนี้ ~${Math.round(tomorrow)} µg/m³`)
+    en.push(`tomorrow's forecast ~${Math.round(tomorrow)} µg/m³`)
   }
   return { th: th.slice(0, 2), en: en.slice(0, 2) }
 }

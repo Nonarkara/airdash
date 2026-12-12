@@ -1,3 +1,5 @@
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
+import { forecastValue } from '../forecastDate.js?v=2.4.143'
 // Compare Places — the redesigned split view.
 //
 // Superpower: open the overlay and IMMEDIATELY see the hottest provinces
@@ -566,15 +568,14 @@ function dataCard(pane, rank, topScore) {
     const ci = scoreCi()
     rows.append(numRow(tr('± ความเชื่อมั่น', '± CONFIDENCE'), `±${ci}`, ci > 5 ? 'warn' : ''))
   }
-  if (risk.pm25 != null) {
-    const klass = risk.pm25 >= 75 ? 'warn' : ''
-    rows.append(numRow('PM2.5',
-      `${fmtNum(risk.pm25, 0)} µg/m³` +
-      (risk.aq_stations ? ` · ${risk.aq_stations} ${tr('สถานี', 'stn')}` : ''), klass))
+  const reading = displayPmReading(risk)
+  if (reading) {
+    rows.append(numRow('PM2.5', `${fmtNum(reading.value, 1)} µg/m³ · ${pmReadingLabel(reading)}`,
+      reading.current && reading.value >= 75 ? 'warn' : ''))
   }
-  if (risk.pm25_fc_48h != null) {
-    rows.append(numRow(tr('คาดฝุ่นพรุ่งนี้', 'PM2.5 FC TOMORROW'),
-      `${fmtNum(risk.pm25_fc_48h, 0)} µg/m³`))
+  const tomorrow = forecastValue(risk, 'pm25_fc_48h')
+  if (tomorrow !== null) {
+    rows.append(numRow(tr('แบบจำลอง PM2.5 พรุ่งนี้', 'PM2.5 MODEL TOMORROW'), `${fmtNum(tomorrow, 1)} µg/m³`))
   }
   // Wind — which way the air is moving over this province. It is tomorrow's
   // dominant direction (the day being prepared for), and it is omitted

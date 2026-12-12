@@ -1,3 +1,4 @@
+import { currentPmReading, displayPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 import { readPreference, writePreference } from '../preferences.js?v=2.4.143'
 // Universal place search — search any place name (province, station, focus area)
 // and get autocomplete results. Select one → map flies there + place card opens
@@ -590,13 +591,14 @@ function stationList(aq) {
     <div class="place-section">
       <div class="eyebrow">${tr('สถานีวัดฝุ่นใกล้สุด · แนวโน้ม 6 ชม.', 'NEAREST AQ · 6H TREND')}</div>
       ${aq.map((s) => {
-        const pm = s.pm25 ?? null
+        const reading = displayStationPmReading({ ...s, pm25_time: s.pm25_time ?? s.obs_time })
+        const pm = reading?.current ? reading.value : null
         const pmColor = pm === null ? '#B7AFA3' : pm >= 75 ? '#A51931' : pm >= 37.5 ? '#E86A10' : pm >= 25 ? '#F0B400' : '#00933C'
         return `<div class="place-station" data-lat="${s.lat}" data-lng="${s.lng}">
           <span class="badge" style="background:${pmColor}">●</span>
           <span class="ps-name">${escapeHtml(tr(s.name_th, s.name_en))}<span class="ps-km">${Math.round(s.distance_km)} ${tr('กม.', 'km')}</span></span>
           ${trendArrow(s.trend_6h)}
-          <span class="ps-val">${pm !== null ? fmtNum(pm, 0) + ' µg' : '—'}</span>
+          <span class="ps-val" title="${escapeHtml(pmReadingLabel(reading))}">${reading ? fmtNum(reading.value, 1) + ' µg/m³' : '—'}</span>
         </div>`
       }).join('')}
     </div>`
@@ -648,12 +650,14 @@ function renderPlaceCard(sel) {
   const provRisk = store.snapshot?.risk?.provinces?.find((p) => p.province_th === sel.province_th)
   if (provRisk) {
     const provBandColor = bandColor(provRisk.band)
-    const rank = (store.snapshot?.risk?.provinces ?? [])
+    const reading = displayPmReading(provRisk)
+    const reporting = (store.snapshot?.risk?.provinces ?? [])
       // Real DOPA codes are 2 digits; cross-border spillover rows (e.g.
       // Myanmar '10499') must not count in the #rank/77 denominator.
-      .filter((p) => p.province_code && p.province_code.length === 2)
+      .filter((p) => p.province_code?.length === 2 && currentPmReading(p))
+    const rank = reporting
       .sort((a, b) => {
-        const pa = a.pm25, pb = b.pm25
+        const pa = currentPmReading(a)?.value, pb = currentPmReading(b)?.value
         const aNull = pa === null || pa === undefined
         const bNull = pb === null || pb === undefined
         if (aNull !== bNull) return aNull ? 1 : -1
@@ -666,9 +670,9 @@ function renderPlaceCard(sel) {
         <div class="place-score-val" style="color:${provBandColor}">${provRisk.score}</div>
         <div class="place-score-detail">
           <b>${tr('ภาพรวมจังหวัด', 'Province picture')}: ${BAND[provRisk.band][store.lang]}</b><br>
-          ${rank > 0 ? `${tr('อันดับอากาศแย่สุด', 'worst-air rank')} #${rank}/77 · ` : ''}
+          ${rank > 0 ? `${tr('อันดับอากาศแย่สุด', 'worst-air rank')} #${rank}/${reporting.length} · ` : ''}
           ${provRisk.stations_unhealthy + provRisk.stations_very_unhealthy > 0 ? `${tr('สถานีเกินเกณฑ์/อันตราย', 'unhealthy/v.unhealthy stn')}: ${provRisk.stations_unhealthy}/${provRisk.stations_very_unhealthy} · ` : ''}
-          ${provRisk.pm25 !== null ? `${tr('ฝุ่นสูงสุด', 'worst PM2.5')} ${fmtNum(provRisk.pm25, 0)} µg/m³` : ''}
+          ${reading ? `PM2.5 ${fmtNum(reading.value, 1)} µg/m³ · ${escapeHtml(pmReadingLabel(reading))}` : ''}
         </div>
       </div>`
   }

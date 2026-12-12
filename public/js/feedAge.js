@@ -50,7 +50,7 @@ export function newestObservationAgeMin(items, now = Date.now()) {
   let newest = 0
   for (const it of items) {
     const t = parseObsTime(it?.obs_time)
-    if (Number.isFinite(t) && t > newest) newest = t
+    if (Number.isFinite(t) && t <= now + 5 * 60_000 && t > newest) newest = t
   }
   if (!newest) return null
   return Math.max(0, Math.round((now - newest) / 60_000))
@@ -58,10 +58,11 @@ export function newestObservationAgeMin(items, now = Date.now()) {
 
 /** The feed that most exceeds its OWN allowance, or null when all are within
  *  cadence. `{ feed, ageMin, stale, alarm }`. */
-export function staleFeed(snap, now = Date.now()) {
+export function staleFeed(snap, now = Date.now(), { secondaryOnly = false } = {}) {
   if (!snap || typeof snap !== 'object') return null
   let worst = null
   for (const feed of Object.keys(FEED_CADENCE_MIN)) {
+    if (secondaryOnly && (feed === 'air' || feed === 'aqi')) continue
     const ageMin = newestObservationAgeMin(snap[feed], now)
     if (ageMin == null) continue
     const { stale, alarm } = feedThresholds(feed)
@@ -88,4 +89,24 @@ export function feedBand(ageMin) {
   if (ageMin < FEED_STALE_MIN) return 'ok'
   if (ageMin < FEED_ALARM_MIN) return 'warn'
   return 'stale'
+}
+
+// Only dated values from the PM metric can support a current PM claim.
+export function pmCoverage(snapshot, now = Date.now()) {
+  const provinces = snapshot?.risk?.provinces ?? []
+  const stations = snapshot?.air ?? snapshot?.aqi ?? []
+  let count = 0
+  let newest = null
+  function accept(value, at) {
+    const age = now - at
+    if (!Number.isFinite(value) || value < 0 || !(age >= -5 * 60_000 && age <= 90 * 60_000)) return
+    count++
+    newest = Math.max(newest ?? at, at)
+  }
+  for (const row of provinces) {
+    const reading = row.pm25_current
+    if (reading?.averaging_hours !== 24) accept(reading?.value, parseObsTime(reading?.observed_at))
+  }
+  if (!count) for (const station of stations) accept(station.pm25, parseObsTime(station.pm25_time))
+  return { count, newest }
 }

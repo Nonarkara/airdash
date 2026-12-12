@@ -1,3 +1,4 @@
+import { bangkokDate, hourlyForecastSeries } from '../forecastDays.js'
 // Open-Meteo Air Quality API (CAMS global model) — PM2.5/PM10/dust FORECAST
 // per province. This is the "forecast" leg of the Air Watch Score: ground
 // stations tell us what the air IS, CAMS tells us where it's HEADED, and the
@@ -6,7 +7,7 @@
 import { forecastBias } from '../forecastBias.js'
 import { forecastWarnings, raiseForecastWarnings } from '../forecastAlerts.js'
 import { CONFIG } from '../config.js'
-import { fetchJson, nowLocal } from '../util.js'
+import { fetchJson } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { allProvinces } from '../provinces.js'
 
@@ -37,7 +38,7 @@ export const CAMS_HOURLY_KEY = 'cams_hourly_v1'
 
 export default {
   name: 'openmeteo_aq',
-  version: 2, // bump when the fetch/parse logic changes → runs at next boot
+  version: 3, // bump when the fetch/parse logic changes → runs at next boot
   label_th: 'พยากรณ์ฝุ่น CAMS',
   label_en: 'CAMS PM2.5 forecast',
   intervalMs: CONFIG.intervals.openmeteo_aq,
@@ -50,26 +51,33 @@ export default {
     const lngs = provinces.map((p) => p.lng.toFixed(3)).join(',')
     const hourly = 'pm2_5,pm10,dust'
     const url = `${BASE}?latitude=${lats}&longitude=${lngs}&hourly=${hourly}&forecast_days=3&timezone=Asia%2FBangkok`
+    const requestedAt = Date.now()
     const json = await fetchJson(url, { timeoutMs: 45_000 })
     const results = Array.isArray(json) ? json : [json]
     if (results.length !== provinces.length) throw new Error(`Open-Meteo AQ returned ${results.length} points for ${provinces.length} provinces`)
 
     const fetched_at = new Date().toISOString()
     const now = fetched_at
-    const obs_time = nowLocal().slice(0, 13) + ':00'
+    const receivedAt = Date.parse(fetched_at)
+    const runs = results.map(result => hourlyForecastSeries(result?.hourly?.time, requestedAt, receivedAt))
+    const acceptable = runs.filter(Boolean)
+    if (!acceptable.length) throw new Error('CAMS response has no valid hourly dates')
+    const baseDay = acceptable.sort().at(-1).slice(0, 10)
+    const hourlyByRun = (result, i) => runs[i]?.startsWith(baseDay) ? result?.hourly : null
+    const validHours = (h, metric) => Array.isArray(h[metric]) ? h[metric].slice(0, h.time.length) : null
     let added = 0
     const rising = []
 
     db.tx(() => {
       provinces.forEach((p, i) => {
-        const h = results[i]?.hourly
+        const h = hourlyByRun(results[i], i)
         if (!h) return
 
-        const pm25_24 = meanNext(h.pm2_5, 24)
-        const pm25_48 = meanWindow(h.pm2_5, 24, 48)
-        const pm25_72 = meanWindow(h.pm2_5, 48, 72)
-        const pm10_24 = meanNext(h.pm10, 24)
-        const dust_24 = meanNext(h.dust, 24)
+        const pm25_24 = meanNext(validHours(h, 'pm2_5'), 24)
+        const pm25_48 = meanWindow(validHours(h, 'pm2_5'), 24, 48)
+        const pm25_72 = meanWindow(validHours(h, 'pm2_5'), 48, 72)
+        const pm10_24 = meanNext(validHours(h, 'pm10'), 24)
+        const dust_24 = meanNext(validHours(h, 'dust'), 24)
 
         if (pm25_24 !== null && pm25_48 !== null &&
             pm25_48 >= CONFIG.thresholds.pm25Unhealthy && pm25_48 > pm25_24 * 1.25) {
@@ -93,7 +101,7 @@ export default {
             pm25_fc_24h: pm25_24, pm25_fc_48h: pm25_48, pm25_fc_72h: pm25_72,
             pm10_fc_24h: pm10_24, dust_fc_24h: dust_24,
           },
-          obs_time, fetched_at, now,
+          obs_time: runs[i], fetched_at, now,
         })
       })
     })
@@ -105,22 +113,24 @@ export default {
     try {
       const byCode = {}
       provinces.forEach((p, i) => {
-        const h = results[i]?.hourly?.pm2_5
-        if (Array.isArray(h)) byCode[p.province_code] = h.map((v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null))
+        const h = hourlyByRun(results[i], i)
+        const values = h && validHours(h, 'pm2_5')
+        if (Array.isArray(values)) byCode[p.province_code] = values.map((v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null))
       })
-      db.kvSet(CAMS_HOURLY_KEY, JSON.stringify({ issued_at: fetched_at, start_local: `${nowLocal().slice(0, 10)}T00:00`, byCode }))
+      db.kvSet(CAMS_HOURLY_KEY, JSON.stringify({ issued_at: fetched_at, start_local: `${baseDay}T00:00`, byCode }))
     } catch { /* best effort — daily means above are the contract */ }
 
     // Forecast warnings on the bias-corrected values (raw CAMS reads ~1.5×
     // low here, so a raw threshold would almost never fire).
     if (added > 0 && alerts?.raise) {
       const bias = forecastBias(db)
+      const shift = baseDay === bangkokDate(receivedAt) ? 0 : 24
       const entries = provinces.map((p, i) => {
-        const h = results[i]?.hourly
+        const h = hourlyByRun(results[i], i)
         return h ? {
           code: p.province_code, province_th: p.province_th, province_en: p.province_en,
-          tomorrow: bias.adjust(p.province_code, meanWindow(h.pm2_5, 24, 48)),
-          dayAfter: bias.adjust(p.province_code, meanWindow(h.pm2_5, 48, 72)),
+          tomorrow: bias.adjust(p.province_code, meanWindow(validHours(h, 'pm2_5'), 24 + shift, 48 + shift)),
+          dayAfter: bias.adjust(p.province_code, meanWindow(validHours(h, 'pm2_5'), 48 + shift, 72 + shift)),
         } : null
       }).filter(Boolean)
       raiseForecastWarnings(alerts, forecastWarnings(entries))

@@ -6,7 +6,7 @@ const FUTURE_SLACK_MS = 5 * 60_000
 export function currentPmReading(row, now = Date.now()) {
   const reading = row?.pm25_current
   const age = now - Date.parse(reading?.observed_at ?? '')
-  return Number.isFinite(reading?.value) && age >= -FUTURE_SLACK_MS && age <= CURRENT_MS
+  return Number.isFinite(reading?.value) && reading.value >= 0 && reading.averaging_hours !== 24 && age >= -FUTURE_SLACK_MS && age <= CURRENT_MS
     ? { ...reading, current: true } : null
 }
 
@@ -16,7 +16,7 @@ export function displayPmReading(row, now = Date.now()) {
   if (current) return current
   const observed_at = row?.pm25_observed_at ?? null
   const age = now - Date.parse(observed_at ?? '')
-  if (!Number.isFinite(row?.pm25) || age < -FUTURE_SLACK_MS) return null
+  if (!Number.isFinite(row?.pm25) || row.pm25 < 0 || age < -FUTURE_SLACK_MS) return null
   return { value: row.pm25, observed_at, source: row.pm25_source,
     averaging_hours: row.pm25_averaging_hours, current: false }
 }

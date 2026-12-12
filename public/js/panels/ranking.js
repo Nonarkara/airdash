@@ -1,3 +1,4 @@
+import { forecastValue } from '../forecastDate.js?v=2.4.143'
 import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 // Left rail: live province ranking — worst air first.
 // Sort mode: Worst air (default, by PM2.5) | Effective Harm (Watch × Social Load).
@@ -65,6 +66,7 @@ export function initRanking() {
   rankMode = readMode()
   paintChromeForMode()
   on('snapshot', render)
+  on('evidence-age', render)
   on('lang', () => {
     paintChromeForMode()
     render(store.snapshot)
@@ -202,6 +204,10 @@ function render(snap) {
     provinces = sortWorstAir(provinces)
   }
 
+  const focus = document.activeElement
+  const focusedRow = focus?.closest('.rank-row')?.dataset.province
+  const focusedDetail = focus?.classList.contains('rx-detail-btn')
+  const openRows = new Set(Array.from(box.querySelectorAll('.rank-row-open'), row => row.dataset.province))
   const rows = provinces
   const rowEls = rows.map((p, i) => {
     const harm = p.harm
@@ -217,7 +223,9 @@ function render(snap) {
     const stats = measurement ? [el('div', { class: 'line' },
       `PM2.5 ${fmtNum(displayedPm, 1)} µg/m³ · ${measurementLabel}`)] : []
     if (Number.isFinite(p.delta) && Math.abs(p.delta) >= TREND_THRESHOLD) {
-      stats.push(el('div', { class: 'line' }, tr('แนวโน้มคะแนนเฝ้าระวัง ', 'Watch-score trend '), trendArrow(p.delta)))
+      const minutes = Math.floor((Date.parse(snap.risk.updated) - Date.parse(p.delta_reference_at)) / 60_000)
+      const interval = minutes > 0 ? tr(` · เทียบกับ ${minutes} นาทีที่แล้ว`, ` · vs ${minutes} min earlier`) : ''
+      stats.push(el('div', { class: 'line' }, tr('คะแนนเฝ้าระวังเปลี่ยน ', 'Watch-score change '), trendArrow(p.delta), interval))
     }
     if (useWorst && typeof p.score === 'number') {
       stats.push(el('div', { class: 'line' },
@@ -243,8 +251,9 @@ function render(snap) {
         p.stations_very_unhealthy > 0 ? el('span', { class: 'hot' }, `${tr('อันตราย', 'v.unhealthy')} ${p.stations_very_unhealthy} `) : '',
         p.stations_unhealthy > 0 ? `${tr('เกินเกณฑ์', 'unhealthy')} ${p.stations_unhealthy}` : ''))
     }
-    if (p.pm25_fc_48h !== null && p.pm25_fc_48h >= 37.5) {
-      stats.push(el('div', { class: 'line' }, tr('คาดฝุ่น ', 'fc '), el('b', {}, fmtNum(p.pm25_fc_48h, 0)), ` ${tr('µg พรุ่งนี้', 'µg tomorrow')}`))
+    const tomorrow = forecastValue(p, 'pm25_fc_48h')
+    if (tomorrow >= 37.5) {
+      stats.push(el('div', { class: 'line' }, tr('แบบจำลองพรุ่งนี้ ', 'Tomorrow’s model mean '), el('b', {}, fmtNum(tomorrow, 1)), ' µg/m³'))
     }
     if (p.washout_helps && p.washout_relief_pct) {
       stats.push(el('div', { class: 'line' },
@@ -293,12 +302,13 @@ function render(snap) {
 
 
     const number = value => Number.isFinite(value) ? fmtNum(value, 0) : '–'
+    const primaryText = useWorst && Number.isFinite(primary) ? fmtNum(primary, 1) : number(primary)
     const name = tr(p.province_th, p.province_en) || '—'
-    const row = el('div', { class: `rank-row b-${badgeBand}` })
+    const row = el('div', { class: `rank-row b-${badgeBand}`, 'data-province': p.province_code })
     const summary = el('button', {
       class: 'rank-summary', type: 'button',
       'aria-expanded': 'false', 'aria-controls': expand.id,
-      'aria-label': `${i + 1}. ${name} · ${bandLabel} · ${rankMode === 'harm' ? tr('ภาระจริง', 'Effective harm') : 'PM2.5'} ${number(primary)}${useWorst ? ' · ' + measurementLabel : ''} · ${tr('เฝ้าระวัง', 'Watch')} ${number(p.score)} · ${tr('สังคม', 'Social')} ${number(harm?.social_load)} · ${tr('ดัชนีวิจัย ไม่ใช่ดัชนีคลินิก', 'Research index, not clinical')} ${number(p.danger?.score)}`,
+      'aria-label': `${i + 1}. ${name} · ${bandLabel} · ${rankMode === 'harm' ? tr('ภาระจริง', 'Effective harm') : 'PM2.5'} ${primaryText}${useWorst ? ' · ' + measurementLabel : ''} · ${tr('เฝ้าระวัง', 'Watch')} ${number(p.score)} · ${tr('สังคม', 'Social')} ${number(harm?.social_load)} · ${tr('ดัชนีวิจัย ไม่ใช่ดัชนีคลินิก', 'Research index, not clinical')} ${number(p.danger?.score)}`,
       onclick: () => {
         flyToProvince(p)
         const open = expand.hidden
@@ -316,12 +326,23 @@ function render(snap) {
     },
       el('span', { class: 'rank-place', title: `${name} · ${bandLabel}` },
         el('span', { class: 'rank-name' }, name)),
-      el('span', { class: 'rank-value rank-primary', title: useWorst ? measurementLabel : undefined }, number(primary)),
+      el('span', { class: 'rank-value rank-primary', title: useWorst ? measurementLabel : undefined }, primaryText),
       el('span', { class: 'rank-value' }, number(p.score)),
       el('span', { class: 'rank-value' }, number(harm?.social_load)),
       el('span', { class: 'rank-value', title: tr('ดัชนีวิจัย ไม่ใช่ดัชนีคลินิก', 'Research screening index, not clinical') }, number(p.danger?.score)),
     )
     expand.prepend(el('div', { class: 'rank-metrics-note' }, ...stats))
+    if (openRows.has(p.province_code)) {
+      row.classList.add('rank-row-open')
+      expand.hidden = false
+      summary.setAttribute('aria-expanded', 'true')
+      causesByProvince().then(map => {
+        if (!expand.isConnected || expand.dataset.causeLoaded) return
+        expand.dataset.causeLoaded = '1'
+        const block = causeEvidenceBlock(map.get(p.province_code))
+        if (block) expand.prepend(block)
+      }).catch(() => {})
+    }
     row.append(summary, expand)
     return row
   })
@@ -348,4 +369,8 @@ function render(snap) {
     'เฝ้าระวัง: 0–100 จากฝุ่น แนวโน้ม พยากรณ์ อากาศนิ่ง · สังคม: ความเปราะบางของประชากร (ค่าคงที่) · ดัชนี: คะแนนอันตรายเชิงวิจัย — ไม่มีค่าใดเป็นดัชนีคลินิก',
     'Watch: 0–100 from PM2.5, trend, forecast and still air · Social: how vulnerable the population is (fixed) · Index: research danger score. None is a clinical index.'))
   box.replaceChildren(...[modeToggle(), card, note, headings, ...rowEls].filter(Boolean))
+  if (focusedRow) {
+    rowEls.find(row => row.dataset.province === focusedRow)
+      ?.querySelector(focusedDetail ? '.rx-detail-btn' : '.rank-summary')?.focus({ preventScroll: true })
+  }
 }

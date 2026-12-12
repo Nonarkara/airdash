@@ -1,3 +1,4 @@
+import { alignForecastRows, bangkokDate, forecastDates } from './forecastDays.js'
 import { relevantNewsRow } from './newsRelevance.js'
 import { createRegionalOverviewReader } from './regionalOverviewCache.js'
 import { regionalWind } from './sources/regional-wind.js'
@@ -90,7 +91,6 @@ const TELEGRAM_PUSH_UNAVAILABLE = {
 
 // Cache for /api/series/daily — its GROUP BYs scan the huge readings table and
 // would freeze the synchronous event loop on every OVERVIEW load otherwise.
-const seriesDailyCache = new Map() // days -> { at, payload }
 const SERIES_DAILY_TTL_MS = 30 * 60_000 // daily bars barely move intraday; recompute rarely
 
 // Pre-gzipped snapshot bytes, shared across concurrent clients (SSE keeps them
@@ -244,7 +244,7 @@ function pivotLatest(db, source, metrics, { maxAgeH = null } = {}) {
   const cutoff = maxAgeH == null ? null
     : new Date(Date.now() + 7 * 3600_000 - maxAgeH * 3600_000).toISOString().slice(0, 16)
   const placeholders = metrics.map(() => '?').join(',')
-  const rows = db.all(
+  const latest = db.all(
     `SELECT l.station_key, l.metric, l.value, l.obs_time,
             s.name_th, s.name_en, s.province_th, s.province_en, s.province_code,
             s.region_th, s.region_en, s.basin_th, s.basin_en, s.lat, s.lng, s.meta_json
@@ -253,6 +253,7 @@ function pivotLatest(db, source, metrics, { maxAgeH = null } = {}) {
      WHERE l.source = ? AND l.metric IN (${placeholders})`,
     source, ...metrics,
   )
+  const rows = maxAgeH === 13 ? alignForecastRows(latest) : latest
   const byStation = new Map()
   for (const r of rows) {
     if (cutoff && r.obs_time < cutoff) continue
@@ -332,6 +333,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
   // An UNAVAILABLE payload is not cached: the model being stale or missing
   // is a moment, not a state, and caching the failure for ten minutes kept
   // the map's horizon switched off long after the model came back.
+  const seriesDailyCache = new Map()
   let outlookCache = { at: 0, payload: null }
   const readOutlook = () => {
     if (outlookCache.payload?.available && Date.now() - outlookCache.at < 10 * 60_000) return outlookCache.payload
@@ -515,7 +517,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
     // live between fetches, so 6s of staleness is invisible, and a burst now
     // serves one shared buffer at O(1) per request.
     'GET /api/snapshot': (req, res) => {
-      if (snapshotCache && Date.now() - snapshotCache.at < SNAPSHOT_TTL_MS) {
+      if (snapshotCache && Date.now() - snapshotCache.at < SNAPSHOT_TTL_MS && bangkokDate() === bangkokDate(snapshotCache.at)) {
         return sendPrebuilt(res, 200, snapshotCache.built)
       }
       const risk = riskEngine.get()
@@ -559,7 +561,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
         .filter((s) => (s.rain_24h ?? 0) >= CONFIG.thresholds.rainWashout24h && s.lat !== null)
       // Per-province weather forecast (rain chance + wind — washout & ventilation).
       const weather = pivotLatest(db, 'openmeteo',
-        ['precip_fc_d0', 'precip_fc_48h', 'precip_prob_24h', 'precip_prob_48h', 'wind_fc_kmh'], { maxAgeH: 13 })
+        ['precip_fc_d0', 'precip_fc_d1', 'precip_fc_d2', 'precip_fc_48h', 'precip_prob_d0', 'precip_prob_d1', 'precip_prob_d2', 'precip_prob_48h', 'wind_fc_kmh'], { maxAgeH: 13 }).map(row => ({ ...row, precip_prob_24h: row.precip_prob_d0 ?? null }))
       // Per-province CAMS air-quality forecast.
       const bias = forecastBias(db)
       const aqForecast = pivotLatest(db, 'openmeteo_aq',
@@ -805,34 +807,45 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
       // Whole days only: the cache is keyed by this value, and days=1.0001,
       // 1.0002, … each forced a fresh full GROUP BY on the synchronous DB.
       const days = Math.trunc(clamp(url.searchParams.get('days'), 1, 90, 14))
+      const now = Date.now()
+      const today = bangkokDate(now)
+      const since = bangkokDate(now - (days - 1) * 86_400_000)
+      const through = new Date(now + 425 * 60_000).toISOString().slice(0, 16)
       const cached = seriesDailyCache.get(days)
-      if (cached && Date.now() - cached.at < SERIES_DAILY_TTL_MS) {
+      if (cached?.payload.today === today && now - cached.at < SERIES_DAILY_TTL_MS) {
         return json(res, 200, cached.payload)
       }
-      const pmRows = db.all(
-        `SELECT substr(obs_time, 1, 10) AS date,
-                MAX(value) AS max_ug, AVG(value) AS avg_ug, COUNT(*) AS n
-           FROM readings
-          WHERE metric = 'pm25' AND obs_time >= date('now', ?)
-          GROUP BY date ORDER BY date DESC LIMIT ?`,
-        `-${days} days`, days)
-      const unhealthyRows = db.all(
-        `SELECT substr(obs_time, 1, 10) AS date,
-                SUM(CASE WHEN value >= 37.5 THEN 1 ELSE 0 END) AS unhealthy,
-                SUM(CASE WHEN value >= 75 THEN 1 ELSE 0 END) AS very_unhealthy
-           FROM readings
-          WHERE metric = 'pm25' AND obs_time >= date('now', ?)
-          GROUP BY date ORDER BY date DESC LIMIT ?`,
-        `-${days} days`, days)
-      const rainRows = db.all(
+      const pm = db.all(
+        `WITH sites AS (
+           SELECT substr(obs_time, 1, 10) AS date, source, station_key,
+                  MAX(value) AS high, SUM(value) AS total, COUNT(*) AS n,
+                  SUM(value >= 37.5) AS over, SUM(value >= 75) AS very_over
+             FROM readings WHERE metric = 'pm25' AND obs_time >= ? AND obs_time <= ?
+             GROUP BY date, source, station_key
+         )
+         SELECT date, MAX(high) AS max_ug, SUM(total) / SUM(n) AS avg_ug, SUM(n) AS n,
+                SUM(over) AS unhealthy, SUM(very_over) AS very_unhealthy,
+                MAX(CASE WHEN source = 'air4thai' THEN high END) AS ground_max_ug,
+                SUM(source = 'air4thai') AS ground_reporting,
+                SUM(source = 'air4thai' AND over > 0) AS ground_above_watch,
+                SUM(source = 'air4thai' AND very_over > 0) AS ground_above_high
+           FROM sites GROUP BY date ORDER BY date DESC`, since, through)
+      const rain = db.all(
         `SELECT substr(obs_time, 1, 10) AS date,
                 MAX(value) AS max_mm, AVG(value) AS avg_mm, COUNT(*) AS n
-           FROM readings
-          WHERE metric = 'rain_24h' AND obs_time >= date('now', ?)
-          GROUP BY date ORDER BY date DESC LIMIT ?`,
-        `-${days} days`, days)
-      const payload = { days, pm25: pmRows, unhealthy: unhealthyRows, rain: rainRows }
-      seriesDailyCache.set(days, { at: Date.now(), payload })
+           FROM readings WHERE metric = 'rain_24h' AND obs_time >= ? AND obs_time <= ?
+           GROUP BY date ORDER BY date DESC`, since, through)
+      const payload = {
+        days, today, since, rain,
+        pm25: pm.map(({ date, max_ug, avg_ug, n }) => ({ date, max_ug, avg_ug, n })),
+        unhealthy: pm.map(({ date, unhealthy, very_unhealthy }) => ({ date, unhealthy, very_unhealthy })),
+        ground: pm.filter(row => row.ground_reporting > 0)
+          .map(({ date, ground_max_ug, ground_reporting, ground_above_watch, ground_above_high }) => ({
+            date, max_ug: ground_max_ug, reporting: ground_reporting,
+            above_watch: ground_above_watch, above_high: ground_above_high,
+          })),
+      }
+      seriesDailyCache.set(days, { at: now, payload })
       json(res, 200, payload)
     },
 
@@ -873,6 +886,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
     'GET /api/forecast': (req, res, url) => {
       const risk = riskEngine.get()
       const onlyCode = url?.searchParams?.get('code') ?? null
+      const dates = forecastDates()
       const horizons = [
         // CAMS is requested in Bangkok time, so its three windows are the
         // calendar days today / tomorrow / the day after — not now+24h.
@@ -896,13 +910,13 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
       // /api/washout (which does filter) said there was no forecast at all
       // (audit 2026-09-28). A stale forecast is worse than none: it has dates.
       const fcCutoff = new Date(Date.now() + 7 * 3600_000 - 13 * 3600_000).toISOString().slice(0, 16)
-      const fcRows = db.all(
-        `SELECT l.source, l.station_key AS province_code, l.metric, l.value
+      const fcRows = alignForecastRows(db.all(
+        `SELECT l.source, l.station_key AS province_code, l.metric, l.value, l.obs_time
          FROM latest l
          WHERE l.obs_time >= ?
            AND ((l.source = 'openmeteo_aq' AND l.metric IN ('pm25_fc_24h','pm25_fc_48h','pm25_fc_72h'))
              OR (l.source = 'openmeteo' AND l.metric IN ('precip_fc_d0','precip_fc_d1','precip_fc_d2','precip_prob_d0','precip_prob_d1','precip_prob_d2')))`,
-        fcCutoff)
+        fcCutoff))
       const byProv = new Map()
       const bias = forecastBias(db)
       for (const r of fcRows) {
@@ -938,6 +952,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
           name_th: rp.province_th, name_en: rp.province_en,
           lat: rp.lat, lng: rp.lng,
           forecast: {
+            available: [pm24, pm48, pm72].map(value => value !== null),
             pm25_d0: fc.pm25_fc_24h ?? null, pm25_d1: fc.pm25_fc_48h ?? null, pm25_d2: fc.pm25_fc_72h ?? null,
             cams_raw_d0: fc.raw_pm25_fc_24h ?? null, cams_raw_d1: fc.raw_pm25_fc_48h ?? null, cams_raw_d2: fc.raw_pm25_fc_72h ?? null,
             bias_ratio: bias.ratioFor(rp.province_code).ratio, bias_scope: bias.ratioFor(rp.province_code).scope,
@@ -955,7 +970,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
       // Top 5 escalators: provinces where +72h score is materially higher than now.
       const escalators = provinces
         .map((p) => ({ ...p, delta: p.scores.p72h - p.scores.now }))
-        .filter((p) => p.delta > 0)
+        .filter((p) => p.forecast.available[2] && p.delta > 0)
         .sort((a, b) => b.delta - a.delta)
         .slice(0, 5)
       // ?code= → also the province's bias-corrected HOURLY series, for the
@@ -974,6 +989,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
       json(res, 200, {
         fetched_at: new Date().toISOString(),
         horizons,
+        target_dates: dates,
         provinces,
         escalators,
         ...(onlyCode ? { hourly } : {}),
@@ -1047,6 +1063,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
         (b.pm25 ?? -1) - (a.pm25 ?? -1) || (b.expected_relief_pct ?? 0) - (a.expected_relief_pct ?? 0))
       json(res, 200, {
         updated: new Date().toISOString(),
+        target_dates: forecastDates(),
         method_th: 'ฝนชะล้างฝุ่น (wet deposition): ฝน ≥5 มม. ลด PM2.5 ได้ ~20% · ≥15 มม. ~30% · ≥35 มม. ~40% — ถ่วงด้วยโอกาสเกิดฝน',
         method_en: 'Rain washout (wet deposition): ≥5mm cuts PM2.5 ~20% · ≥15mm ~30% · ≥35mm ~40% — weighted by rain probability',
         labels: WASHOUT_LABELS,
@@ -1325,11 +1342,12 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
         weather = {}
         for (const r of wxRows) weather[r.metric] = r.value
         const aqRows = db.all(
-          `SELECT metric, value FROM latest
+          `SELECT metric, value, obs_time, station_key FROM latest
            WHERE source = 'openmeteo_aq' AND station_key = ? AND metric IN
              ('pm25_fc_24h','pm25_fc_48h','pm25_fc_72h','pm10_fc_24h','dust_fc_24h')`, code)
         aqForecast = {}
-        for (const r of aqRows) aqForecast[r.metric] = r.value
+        for (const r of alignForecastRows(aqRows)) aqForecast[r.metric] = r.value
+        aqForecast.forecast_base_day = bangkokDate()
       }
 
       // Multi-metric pollutant panel: worst reading per metric across this

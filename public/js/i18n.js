@@ -37,8 +37,6 @@ export function paintChrome() {
   // static HTML is left untouched here. (A previous version repainted them
   // via innerHTML, which both duplicated the label in English mode and
   // destroyed the nested #alert-cnt counter span on every repaint.)
-  const live = document.querySelector('#ticker .live')
-  if (live) live.innerHTML = `<span class="pip"></span> ${tr('สด', 'LIVE')}`
   document.documentElement.lang = store.lang === 'th' ? 'th' : 'en'
 }
 

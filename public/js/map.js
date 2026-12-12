@@ -211,6 +211,7 @@ export function initMap() {
   window.__airdash = { map, layers, osmBuildingsApi }
 
   on('snapshot', renderAll)
+  on('evidence-age', renderAll)
   on('lang', () => { addLegend(); addLayerControl(); addHorizonControl(); renderAll(store.snapshot) })
   // Drought risk is a separate (weekly) feed, not part of the snapshot
   // pipeline — fetch it once at boot and on every snapshot tick so a

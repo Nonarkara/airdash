@@ -450,3 +450,16 @@ body.story {
 .story-chrome{padding-block:4px}
 
 @media (prefers-reduced-motion: reduce){.breath,.scrollcue .arrow{animation:none;transform:none}html.story{scroll-behavior:auto}}
+
+.hero .pm-label { font-weight: 700; color: var(--ink-mid); }
+.hero #hero-pm { font-size: clamp(32px, 8vw, 68px); white-space: nowrap; }
+.hero #hero-pm .unit { font-size: .44em; letter-spacing: normal; }
+.hero-evidence { color: var(--ink-mid); font-size: 14px; margin-top: 4px; }
+.hero .bandchip { margin-top: 6px; padding: 0; border: 0; }
+.hero-analogy { max-width: 52ch; margin: 9px 0 0; }
+.hero-analogy strong { margin-inline-end: .35em; }
+.hero .numrow { display: flex; }
+.outlook-place { grid-column: 1 / -1; color: var(--ink-mid); font-size: 14px; }
+@media (max-width: 520px) {
+  .hero .breath-stage { grid-template-columns: 60px minmax(0, 1fr); gap: 12px; }
+}

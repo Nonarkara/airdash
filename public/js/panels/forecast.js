@@ -1,3 +1,4 @@
+import { bangkokDate } from '../forecastDate.js?v=2.4.143'
 // 3-day air forecast view — "Where will the dust be in 3 days?"
 // Replays the live watch score with the CAMS PM2.5 forecast replacing the
 // observed ground PM2.5, discounted by expected rain washout per day.
@@ -21,6 +22,7 @@ export function initForecast() {
   if (!box) return
   // Pull on boot and on every snapshot tick so the strip tracks live data.
   on('snapshot', () => refresh(box))
+  on('evidence-age', () => refresh(box))
   on('lang', () => refresh(box))
   refresh(box)
 }
@@ -60,14 +62,18 @@ function render(d) {
     el('div', { class: 'forecast-method' },
       tr('คะแนนเฝ้าระวัง · PM2.5 = CAMS หักฝนล้างฝุ่น',
          'Watch score · PM2.5 = CAMS minus rain washout')))
+  const validDay = d.target_dates?.[0] === bangkokDate()
+  const covered = validDay ? (d.provinces ?? []).filter(p => p.forecast?.available?.[2]).length : 0
+  if (!covered) return [head, el('div', { class: 'forecast-empty' },
+    tr('ข้อมูลแบบจำลองไม่พอสำหรับเปรียบเทียบวันสุดท้าย', 'Insufficient model coverage for the final day'))]
   const escalators = d.escalators || []
   if (escalators.length === 0) {
     return [head, el('div', { class: 'forecast-empty' },
-      tr('ไม่มีจังหวัดที่แนวโน้มฝุ่นแย่ลงใน 3 วันข้างหน้า',
-         'No provinces trending worse over the next 3 days'))]
+      tr(`ไม่มีคะแนนวันสุดท้ายสูงขึ้นใน ${covered} จังหวัดที่มีข้อมูล`,
+         `No higher final-day score among ${covered} reporting provinces`))]
   }
   const sub = el('div', { class: 'forecast-sub eyebrow' },
-    tr('จังหวัดที่แนวโน้มแย่ลง', 'PROVINCES TRENDING WORSE'))
+    tr('จังหวัดที่คะแนนเฝ้าระวังสูงขึ้นในวันสุดท้าย', 'HIGHER WATCH SCORE ON FINAL DAY'))
   const rows = escalators.map((p) => el('a', {
     class: `forecast-row b-${p.scores.b72h}`,
     href: '#',
@@ -81,13 +87,13 @@ function render(d) {
         el('div', { class: 'forecast-h' }, tr('ตอนนี้', 'NOW')),
         el('div', { class: `forecast-score b-${p.scores.band}` }, String(p.scores.now))),
       el('div', { class: 'forecast-col' },
-        el('div', { class: 'forecast-h' }, '+24h'),
-        el('div', { class: `forecast-score b-${p.scores.b24h}` }, String(p.scores.p24h))),
+        el('div', { class: 'forecast-h' }, d.target_dates[0]),
+        el('div', { class: `forecast-score b-${p.scores.b24h}` }, p.forecast.available[0] ? String(p.scores.p24h) : '—')),
       el('div', { class: 'forecast-col' },
-        el('div', { class: 'forecast-h' }, '+48h'),
-        el('div', { class: `forecast-score b-${p.scores.b48h}` }, String(p.scores.p48h))),
+        el('div', { class: 'forecast-h' }, d.target_dates[1]),
+        el('div', { class: `forecast-score b-${p.scores.b48h}` }, p.forecast.available[1] ? String(p.scores.p48h) : '—')),
       el('div', { class: 'forecast-col' },
-        el('div', { class: 'forecast-h' }, '+72h'),
+        el('div', { class: 'forecast-h' }, d.target_dates[2]),
         el('div', { class: `forecast-score b-${p.scores.b72h}` }, String(p.scores.p72h))),
     ),
     el('div', { class: 'forecast-delta' },

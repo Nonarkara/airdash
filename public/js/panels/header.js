@@ -113,6 +113,7 @@ export function initHeader() {
   }
 
   on('snapshot', renderStatus)
+  on('evidence-age', renderStatus)
   on('sensor-health', () => { /* quiet: pain in v1 was the data-quality pill. Now hidden. */ })
   on('lang', () => { renderStatus(store.snapshot) })
 }
@@ -128,8 +129,8 @@ let dangerProvince = null
 function renderReliefLine(snap) {
   const box = document.getElementById('national-relief')
   if (!box) return
-  const worst = snap?.risk?.national?.worstPm25
-  if (!worst || !(worst.ug >= 25)) { box.hidden = true; return }
+  const worst = snap?.risk?.national?.worstCurrentPm25
+  if (!(currentPmReading({ pm25_current: worst })?.value >= 25)) { box.hidden = true; return }
   getJson('/api/washout', 60_000).then((w) => {
     const entry = (w?.provinces ?? []).find((x) => x.province_th === worst.province_th) ?? null
     const eta = entry?.relief_eta
@@ -254,7 +255,7 @@ function renderStatus(snap) {
         ? tr(`ดัชนีอันตรายเชิงวิจัย ${d.score}/100 (ไม่ใช่ดัชนีคลินิก: PM2.5 × ความร้อน × ความชื้น × เสียง − ฝน)`,
              `Research danger index ${d.score}/100 (not clinical: PM2.5 × heat × humidity × noise − rain)`)
         : ''
-      dangerEl.setAttribute('aria-label', `PM2.5 ${Math.round(h.pm25)} µg/m³ · ${level} · ${placeName} · ${evidence} · ${line}`)
+      dangerEl.setAttribute('aria-label', `PM2.5 ${h.pm25.toFixed(1)} µg/m³ · ${level} · ${placeName} · ${evidence} · ${line}`)
       dangerEl.title = [`PM2.5 ${h.pm25.toFixed(1)} µg/m³ · ${level} (${tr('ช่วงคัดกรองอ้างอิง AQI ไทย', 'screening band based on Thai AQI')}) · ${placeName}`,
         evidence, line, research, tr('แตะเพื่อเปิดจังหวัดนี้', 'tap to open this province')].filter(Boolean).join('\n')
     } else {

@@ -1,3 +1,5 @@
+import { forecastValue } from './forecastDate.js?v=2.4.143'
+import { createLiveReader, snapshotResponse } from './liveRead.js?v=2.4.143'
 import { currentPmReading, displayPmReading, pmReadingLabel } from './pm25Reading.js?v=2.4.143'
 import { readPreference, writePreference } from './preferences.js?v=2.4.143'
 // ────────────────────────────────────────────────────────────────────────────
@@ -54,6 +56,7 @@ const FALLBACK_SCIENCE = {
 
 // ── Page state ───────────────────────────────────────────────────────────────
 let science = null       // /api/science payload (or FALLBACK_SCIENCE)
+let locationRequested = false
 let offline = false      // true when no science observations are available
 let snapshot = null      // /api/snapshot payload (may stay null)
 let province = readPreference('ad_story_province') ?? ''   // '' = national
@@ -141,13 +144,16 @@ function renderHero() {
   setHtml($('#cig-num'), cigs == null
     ? '—'
     : `${fmtNum(cigs, 1)} <span class="unit">${tr('มวน', 'cigarettes')}</span>`)
-  setText($('#hero-pm'), reading ? `${fmtNum(reading.value, 1)} µg/m³` : '—')
+  setHtml($('#hero-pm'), reading ? `${fmtNum(reading.value, 1)} <span class="unit">µg/m³</span>` : '—')
+  const coverage = reading?.source === 'aggregate' && reading?.provinces
+    ? tr(`${reading.provinces} จังหวัด`, `${reading.provinces} provinces`) : ''
+  setText($('#hero-evidence'), [pmReadingLabel(reading), coverage].filter(Boolean).join(' · '))
 
   const chip = $('#bandchip')
   if (chip) {
     chip.style.setProperty('--breath', tint)
     setText(chip.querySelector('.txt'), pm == null
-      ? bandLabel(null) : `${bandLabel(level)} · PM2.5 ${fmtNum(pm, 1)} µg/m³`)
+      ? bandLabel(null) : bandLabel(level))
   }
 
   renderVerdict(pm)
@@ -177,7 +183,7 @@ function renderVerdict(pm) {
     box.dataset.state = 'unknown'
     setHtml(box, `
       <div class="v-head">${tr('ยังบอกไม่ได้ — ยังไม่มีค่าฝุ่นสด', 'Not answering yet — no live reading')}</div>
-      <div class="v-body">${escapeHtml(pmReadingLabel(displayPmReading(row())))}</div>`)
+`)
     return
   }
 
@@ -198,12 +204,7 @@ function renderVerdict(pm) {
   setHtml(box, `
     <div class="v-eyebrow">${tr('สำหรับ', 'For')} <b>${escapeHtml(who)}</b></div>
     <div class="v-head">${escapeHtml(answer || bandLabel(currentLevel()))}</div>
-    ${freshnessLine()}`)
-}
-
-/** "as of 14:07 · 3 min ago" — a number nobody should trust without a clock. */
-function freshnessLine() {
-  return `<div class="v-meta">${escapeHtml(pmReadingLabel(currentPmReading(row())))}</div>`
+    `)
 }
 
 // ── Alert strip (under the hero) ─────────────────────────────────────────
@@ -455,6 +456,7 @@ function causeText(cause) {
   if (!cause) return null
   if (typeof cause === 'string') return cause
   if (Array.isArray(cause)) return cause.map(causeText).filter(Boolean).join(' · ') || null
+  if (cause.label_th || cause.label_en) return tr(cause.label_th ?? cause.label_en, cause.label_en ?? cause.label_th)
   return cause[store.lang === 'th' ? 'th' : 'en'] ?? cause.th ?? cause.en ?? null
 }
 
@@ -478,7 +480,7 @@ function renderSky() {
     const verdict = snapshot?.risk?.national_verdict
     const verdictTxt = verdict ? (store.lang === 'th' ? verdict.th : (verdict.en ?? verdict.th)) : null
     const bits = []
-    if (nat.dustSeason) bits.push(tr('อยู่ช่วงฤดูฝุ่น (มกราคม–เมษายน) — อากาศนิ่งสะสมทุกวัน', 'It\'s dust season (Jan–Apr) — stagnant air accumulates daily'))
+    if (nat.dustSeason) bits.push(tr('อยู่ช่วงเฝ้าระวังฝุ่นตามฤดูกาล', 'Seasonal dust watch is active'))
     if (avgStag != null) bits.push(tr(
       `ดัชนีอากาศนิ่งทั่วประเทศ ${avgStag}/100 ${avgStag >= 50 ? '— ลมอ่อน ฝุ่นไม่มีทางออก' : '— ลมยังพาไหลอยู่บ้าง'}`,
       `National stagnation index ${avgStag}/100 ${avgStag >= 50 ? '— weak winds, the dust has no way out' : '— some wind is still moving things along'}`))
@@ -513,10 +515,9 @@ function renderSky() {
       // returns the moment there is a cause to show (honesty audit 2026-09-17).
       chips.hidden = true
       if (chips.previousElementSibling) chips.previousElementSibling.hidden = true
-      return
     }
-    chips.hidden = false
-    if (chips.previousElementSibling) chips.previousElementSibling.hidden = false
+    chips.hidden = !chips.children.length
+    if (chips.previousElementSibling) chips.previousElementSibling.hidden = chips.hidden
   }
 
   // Outlook — now (ground) / tomorrow / day after. The CAMS fields are
@@ -525,13 +526,18 @@ function renderSky() {
   // today's model value beside the ground reading as "+24h".
   const out = $('#outlook')
   if (out) {
+    const latest = province && sp ? currentPmReading(row()) : null
+    const selected = currentPmReading(sp)
+    const nowReading = latest && (!selected || Date.parse(latest.observed_at) >= Date.parse(selected.observed_at))
+      ? latest : selected
     const cells = sp ? [
-      { d: tr('ตอนนี้', 'now'), v: sp.pm25 },
-      { d: tr('พรุ่งนี้', 'tomorrow'), v: sp.pm25_fc_48h },
-      { d: tr('มะรืนนี้', 'day after'), v: sp.pm25_fc_72h },
+      { d: tr('ค่าปัจจุบัน', 'Current reading'), v: nowReading?.value },
+      { d: tr('พรุ่งนี้', 'tomorrow'), v: forecastValue(sp, 'pm25_fc_48h') },
+      { d: tr('มะรืนนี้', 'day after'), v: forecastValue(sp, 'pm25_fc_72h') },
     ] : []
+    const place = sp ? tr(sp.province_th, sp.province_en ?? sp.province_th) : ''
     out.innerHTML = cells.length
-      ? cells.map((c) => `<div class="day"><div class="d">${c.d}</div><div class="v">${c.v == null ? '—' : fmtNum(c.v, 0)}</div><div class="u">µg/m³</div></div>`).join('')
+      ? `<div class="outlook-place">${escapeHtml(place)} · ${tr('แบบจำลองรายวัน CAMS', 'Daily CAMS outlook')}</div>` + cells.map((c) => `<div class="day"><div class="d">${c.d}</div><div class="v">${c.v == null ? '—' : fmtNum(c.v, 1)}</div><div class="u">µg/m³</div></div>`).join('')
       : `<div class="day"><div class="d">${tr('พยากรณ์', 'outlook')}</div><div class="v">—</div><div class="u">${tr('รอข้อมูล', 'waiting')}</div></div>`
   }
 }
@@ -669,6 +675,9 @@ function renderAct() {
 function buildProvinceSelect() {
   const sel = $('#province-select')
   if (!sel || !science) return
+  const signature = [store.lang, ...(science.provinces ?? []).map(p => p.code)].join(',')
+  if (sel.dataset.provinces === signature) { if (sel.value !== province) sel.value = province; return }
+  sel.dataset.provinces = signature
   sel.innerHTML = ''
   const optAll = document.createElement('option')
   optAll.value = ''
@@ -685,7 +694,8 @@ function buildProvinceSelect() {
 
 /** Try GPS → nearest station → province. Silent no-op on any failure. */
 function resolveLocation() {
-  if (province || !('geolocation' in navigator)) return
+  if (province || locationRequested || !('geolocation' in navigator)) return
+  locationRequested = true
   navigator.geolocation.getCurrentPosition(async (pos) => {
     try {
       const { latitude: lat, longitude: lng } = pos.coords
@@ -762,51 +772,50 @@ function renderAll() {
   renderAct()
 }
 
-async function boot() {
+function boot() {
   wireChrome()
-  try {
-    science = await getJson('/api/science', 60_000)
-    if (!science || typeof science !== 'object' || !science.national) throw new Error('bad science payload')
-  } catch {
-    science = FALLBACK_SCIENCE
-    offline = true
+  initDataFreshness()
+  const observations = createLiveReader({
+    url: '/api/science', timeout: 35_000,
+    generation: payload => payload?.generated_at,
+    accepts: payload => !!payload?.national,
+    paint(payload) { science = payload; offline = false; renderAll(); resolveLocation() },
+  })
+  const aggregates = createLiveReader({
+    url: '/api/snapshot', timeout: 30_000,
+    generation: payload => payload?.now, accepts: snapshotResponse,
+    status(mode) { store.snapshotMode = mode; emit('snapshot-status', mode) },
+    paint(payload) { snapshot = payload; store.snapshot = payload; renderSky(); emit('snapshot', payload) },
+  })
+  const refresh = () => {
+    if (document.hidden) return
+    observations.refresh().catch(() => {
+      if (science === FALLBACK_SCIENCE && !offline) { offline = true; renderAll() }
+    })
+    aggregates.refresh().catch(() => {})
   }
+  let eligibility
+  function repaintEvidence() {
+    const next = [!!currentPmReading(row()),
+      ...((science?.provinces ?? []).filter(p => currentPmReading(p)).map(p => p.code)),
+      new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)].join(',')
+    if (next === eligibility) return
+    eligibility = next
+    renderHero()
+    renderAlertStrip()
+    renderPersonal()
+    renderSky()
+  }
+  science = FALLBACK_SCIENCE
   renderAll()
   paintChrome()
-
-  // Snapshot powers the sky chapter (stagnation, causes, 72h outlook).
-  // Arrives whenever it arrives — never blocks the story. The emit also
-  // wakes up the data-freshness pill in the footer so the story's
-  // freshness signal comes from the same source the operator dashboard
-  // uses.
-  getJson('/api/snapshot', 60_000)
-    .then((s) => { snapshot = s; store.snapshot = s; renderSky(); emit('snapshot', s) })
-    .catch(() => {})
-
-  // Start the freshness pill immediately in "connecting" state so the
-  // footer line is honest while the snapshot is in flight. initDataFreshness
-  // is idempotent; calling it more than once is fine.
-  try { initDataFreshness() } catch {}
-
-  resolveLocation()
-  // Keep an open story current and recover from a failed first load. The
-  // cache coalesces requests when visibility and the timer fire together.
-  const refresh = async () => {
-    if (document.hidden) return
-    try {
-      const next = await getJson('/api/science', 60_000)
-      if (!next?.national) throw new Error('bad science payload')
-      science = next; offline = false; renderAll()
-    } catch { /* retain timestamped readings; freshness continues to age */ }
-    try {
-      const next = await getJson('/api/snapshot', 60_000)
-      snapshot = next; store.snapshot = next; renderSky(); emit('snapshot', next)
-    } catch { /* keep the last known snapshot */ }
-  }
+  refresh()
   setInterval(refresh, 60_000)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+  setInterval(() => { if (!document.hidden) repaintEvidence() }, 15_000)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { repaintEvidence(); refresh() }
+  })
 }
 
 on('lang', () => { paintChrome(); renderAll() })
-
 boot()

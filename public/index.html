@@ -56,7 +56,6 @@
   <section class="hero" aria-labelledby="hero-h">
     <div class="kicker" data-i18n="เรื่องของอากาศวันนี้ · เล่าให้เด็กฉลาดฟัง|THE STORY OF TODAY'S AIR · FOR SMART KIDS">เรื่องของอากาศวันนี้ · เล่าให้เด็กฉลาดฟัง</div>
     <h1 id="hero-h"><span data-i18n="ปอดของคุณวันนี้|Your lungs today">ปอดของคุณวันนี้</span>
-      <span class="en-sub" data-i18n="ไม่ใช่แดชบอร์ด — แค่เรื่องเล่าสั้น ๆ ที่เป็นจริงทุกตัวเลข|NOT A DASHBOARD — A SHORT STORY WHERE EVERY NUMBER IS REAL">ไม่ใช่แดชบอร์ด — แค่เรื่องเล่าสั้น ๆ ที่เป็นจริงทุกตัวเลข</span>
     </h1>
 
     <div class="loc-line">
@@ -73,27 +72,27 @@
            data-i18n-title="วงกลมหายใจ — สีตามระดับค่าฝุ่นตอนนี้|Breathing circle — tinted by the current dust band"
            aria-label="breathing circle"></div>
       <div>
-        <div class="bignum" id="cig-num" aria-live="polite">—</div>
-        <div class="cig-line" data-i18n="จำนวนมวนโดยประมาณ หากระดับฝุ่นนี้คงอยู่ตลอดวัน|Cigarette analogy if this PM2.5 level held all day">จำนวนมวนโดยประมาณ หากระดับฝุ่นนี้คงอยู่ตลอดวัน</div>
+        <div class="pm-label">PM2.5</div>
+        <div class="bignum" id="hero-pm" aria-live="polite">—</div>
+        <div class="hero-evidence" id="hero-evidence"></div>
+        <div class="bandchip" id="bandchip"><span class="pip" aria-hidden="true"></span><span class="txt"></span></div>
       </div>
     </div>
 
     <div class="verdict" id="verdict" aria-live="polite"></div>
 
+    <p class="hero-analogy"><strong id="cig-num">—</strong>
+        <span data-i18n="จำนวนมวนโดยประมาณ หากระดับฝุ่นนี้คงอยู่ตลอดวัน|Cigarette analogy if this PM2.5 level held all day">จำนวนมวนโดยประมาณ หากระดับฝุ่นนี้คงอยู่ตลอดวัน</span>
+    </p>
     <p class="explainer" data-i18n="นักวิทยาศาสตร์มีกฎคร่อง ๆ: ฝุ่น PM2.5 เฉลี่ย 22 µg/m³ ทั้งวัน ≈ สูบบุหรี่ 1 มวน (Berkeley Earth) — เราใช้กฎนี้แปลค่าฝุ่นสดให้เป็นเรื่องที่ทุกคนเข้าใจ|Scientists have a rule of thumb: a full day at PM2.5 22 µg/m³ ≈ one cigarette (Berkeley Earth). We use it to translate live dust readings into something everyone understands.">นักวิทยาศาสตร์มีกฎคร่อง ๆ: ฝุ่น PM2.5 เฉลี่ย 22 µg/m³ ทั้งวัน ≈ สูบบุหรี่ 1 มวน (Berkeley Earth) — เราใช้กฎนี้แปลค่าฝุ่นสดให้เป็นเรื่องที่ทุกคนเข้าใจ</p>
 
     <div class="numrow">
-      <div class="numcell">
-        <div class="n" id="hero-pm">—</div>
-        <div class="l" data-i18n="PM2.5 จากรายงานและค่าประมาณล่าสุด|PM2.5 from recent reports and estimates">PM2.5 จากรายงานและค่าประมาณล่าสุด</div>
-      </div>
       <div class="numcell">
         <div class="n">15 µg/m³</div>
         <div class="l" data-i18n="ค่าอ้างอิง WHO สำหรับค่าเฉลี่ย 24 ชม.|WHO reference for a 24-hour average">ค่าอ้างอิง WHO สำหรับค่าเฉลี่ย 24 ชม.</div>
       </div>
     </div>
 
-    <div class="bandchip" id="bandchip"><span class="pip" aria-hidden="true"></span><span class="txt">…</span></div>
 
     <a class="scrollcue" href="#ch-persona"><span data-i18n="เลื่อนลงเพื่อฟังต่อ|scroll for the story">เลื่อนลงเพื่อฟังต่อ</span><span class="arrow" aria-hidden="true">↓</span></a>
   </section>

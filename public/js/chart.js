@@ -291,16 +291,16 @@ export function drawBarChart(canvas, data, opts = {}) {
   ctx.fillStyle = color
   for (let i = 0; i < data.length; i++) {
     const d = data[i]
-    const v = d.value ?? 0
+    if (!Number.isFinite(d.value)) continue
+    const v = d.value
     const x = padL + slot * i + (slot - barW) / 2
     const y = yOf(v)
     const barH = padTop + chartH - y
-    // Use altColor for the last bar (today) — visual "live" hint
-    ctx.fillStyle = i === data.length - 1 ? altColor : color
+    ctx.fillStyle = (d.highlight ?? (i === data.length - 1)) ? altColor : color
     ctx.fillRect(x, y, barW, barH)
 
     // Value label on top
-    if (valueLabel && v > 0) {
+    if (valueLabel && v >= 0) {
       ctx.fillStyle = INK_MID
       ctx.font = '8.5px ui-monospace, SFMono-Regular, Menlo, monospace'
       ctx.textAlign = 'center'

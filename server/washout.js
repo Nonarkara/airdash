@@ -1,3 +1,4 @@
+import { alignForecastRows, bangkokDate } from './forecastDays.js'
 // Rain-Washout engine — AirDash's signature analysis. Wet deposition: rain
 // scavenges airborne particles (below-cloud washout + in-cloud rainout), so a
 // forecast rain event is a forecast dust-relief event. Field studies over
@@ -114,7 +115,7 @@ export function createWashout(db, { aerosol = null } = {}) {
   function latestByProvince(source, metrics, cutoff) {
     const placeholders = metrics.map(() => '?').join(',')
     return db.all(
-      `SELECT l.metric, l.value,
+      `SELECT l.metric, l.value, l.obs_time, l.station_key,
               s.province_code, s.province_th, s.province_en
        FROM latest l
        JOIN stations s ON s.source = l.source AND s.station_key = l.station_key
@@ -126,14 +127,14 @@ export function createWashout(db, { aerosol = null } = {}) {
 
   function compute() {
     const pmRows = latestByProvince('air4thai', ['pm25'], localCutoff(FRESH_PM_HOURS))
-    const fcRows = latestByProvince('openmeteo',
+    const fcRows = alignForecastRows(latestByProvince('openmeteo',
       ['precip_fc_d0', 'precip_fc_48h', 'precip_prob_24h', 'precip_prob_48h',
        // Relief-timeline extension: per-day amounts + probabilities (d0/d1/d2).
        'precip_fc_d1', 'precip_fc_d2', 'precip_prob_d0', 'precip_prob_d1', 'precip_prob_d2'],
-      localCutoff(FRESH_FC_HOURS))
+      localCutoff(FRESH_FC_HOURS)))
     const rainRows = latestByProvince('thaiwater_rain', ['rain_24h'], localCutoff(FRESH_RAIN_HOURS))
     // CAMS PM2.5 forecast — used only by the worse_before_better flag.
-    const camsRows = latestByProvince('openmeteo_aq', ['pm25_fc_24h', 'pm25_fc_48h'], localCutoff(FRESH_FC_HOURS))
+    const camsRows = alignForecastRows(latestByProvince('openmeteo_aq', ['pm25_fc_24h', 'pm25_fc_48h', 'pm25_fc_72h'], localCutoff(FRESH_FC_HOURS)))
 
     // TMD per-province forecast (rain chance only), for the fallback line.
     let tmd = null
@@ -181,7 +182,7 @@ export function createWashout(db, { aerosol = null } = {}) {
       else if (row.metric === 'precip_prob_48h') e.prob48 = v
       else if (row.metric === 'precip_fc_d1') e.fc_days[1].mm = v
       else if (row.metric === 'precip_fc_d2') e.fc_days[2].mm = v
-      else if (row.metric === 'precip_prob_d0') e.fc_days[0].prob = v
+      else if (row.metric === 'precip_prob_d0') { e.fc_days[0].prob = v; e.prob24 = v }
       else if (row.metric === 'precip_prob_d1') e.fc_days[1].prob = v
       else if (row.metric === 'precip_prob_d2') e.fc_days[2].prob = v
     }
@@ -257,7 +258,7 @@ export function createWashout(db, { aerosol = null } = {}) {
   return {
     all() {
       const now = Date.now()
-      if (!cache || now - cacheAt > 60_000) { cache = compute(); cacheAt = now }
+      if (!cache || now - cacheAt > 60_000 || bangkokDate(now) !== bangkokDate(cacheAt)) { cache = compute(); cacheAt = now }
       return cache
     },
     forProvince(code) {

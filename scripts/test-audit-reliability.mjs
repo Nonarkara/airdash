@@ -173,16 +173,18 @@ await test('watchdog reconnect refreshes state after losing the EventSource repl
 })
 
 await test('source connection timestamps alone cannot paint observations LIVE', () => {
-  const listeners = {}, ticker = { dataset: {} }, pill = { setAttribute() {} }
-  const context = vm.createContext({ Date, Number, Math, store: { lang: 'en' }, tr: (_th, en) => en,
-    on: (name, fn) => { listeners[name] = fn }, setInterval() {}, setTimeout,
-    newestObservationAgeMinAll: () => null, feedBand: () => 'ok', FEED_STALE_MIN: 90, FEED_ALARM_MIN: 180,
-    document: { getElementById: () => pill, querySelector: () => ticker } })
-  const code = readFileSync('public/js/dataFreshness.js', 'utf8').replace(/^import .*$/gm, '').replace('export function', 'function')
+  const text = { textContent: '' }
+  const ticker = { dataset: {}, querySelector: () => text }
+  const pill = { textContent: '' }
+  const context = vm.createContext({ Date, Number, Math,
+    store: { lang: 'en', snapshot: { sources: { air4thai: { lastOk: new Date().toISOString() } } } },
+    tr: (_th, en) => en, on() {}, setInterval() {},
+    pmCoverage: () => ({ count: 0, newest: null }), staleFeed: () => null,
+    document: { getElementById: () => pill, addEventListener() {}, querySelectorAll: () => [ticker] } })
+  const code = readFileSync('public/js/dataFreshness.js', 'utf8').replace(/^import .*$/gm, '').replaceAll('export function', 'function')
   vm.runInContext(code + '\ninitDataFreshness()', context)
-  listeners.snapshot({ sources: { air4thai: { lastOk: new Date().toISOString() } } })
-  assert.match(pill.textContent, /observation time unavailable/)
-  assert.equal(ticker.dataset.band, 'unknown')
+  assert.match(pill.textContent, /NO CURRENT PM2.5/)
+  assert.equal(ticker.dataset.band, 'stale')
 })
 
 await test('Pages root stays an identity rewrite so HTML canonicalization cannot enter the dashboard fallback', () => {

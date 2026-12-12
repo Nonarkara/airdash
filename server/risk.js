@@ -1,3 +1,4 @@
+import { alignForecastRows, bangkokDate } from './forecastDays.js'
 // Province air-watch heuristic. Honest framing: this is a WATCH INDICATOR
 // computed from live observations + forecast — not a prediction model.
 //
@@ -175,11 +176,11 @@ export function createRisk(db, washout) {
     const now = Date.now()
     const air = freshRows('air4thai',
       ['pm25', 'pm10', 'o3', 'no2', 'so2', 'co', 'aqi'], localCutoff(FRESH_PM_HOURS))
-    const fc = freshRows('openmeteo_aq', ['pm25_fc_24h', 'pm25_fc_48h', 'pm25_fc_72h', 'dust_fc_24h'], localCutoff(FRESH_FC_HOURS))
+    const fc = alignForecastRows(freshRows('openmeteo_aq', ['pm25_fc_24h', 'pm25_fc_48h', 'pm25_fc_72h', 'dust_fc_24h'], localCutoff(FRESH_FC_HOURS)), now)
     // wind_dir_d0/d1 are already ingested and already used by server/smoke.js for the
     // same 77 provinces; asking for them here is what stops /api/risk publishing a wind
     // SPEED with no idea which way the air is moving.
-    const wx = freshRows('openmeteo', ['wind_fc_kmh', 'wind_dir_d0', 'wind_dir_d1', 'precip_prob_24h', 'precip_fc_d0'], localCutoff(FRESH_FC_HOURS))
+    const wx = alignForecastRows(freshRows('openmeteo', ['wind_fc_kmh', 'wind_dir_d0', 'wind_dir_d1', 'precip_prob_d0', 'precip_prob_d1', 'precip_prob_d2', 'precip_fc_d0', 'precip_fc_d1', 'precip_fc_d2'], localCutoff(FRESH_FC_HOURS)), now)
     const rain = freshRows('thaiwater_rain', ['rain_24h'], localCutoff(FRESH_RAIN_HOURS))
     const sat = freshRows('gistda_pm25', ['pm25', 'pm25_avg24h'], localCutoff(CONFIG.science.gistdaFreshHours))
     const riseByProvince = riseRateByProvince()
@@ -331,7 +332,7 @@ export function createRisk(db, washout) {
       if (row.metric === 'wind_fc_kmh') p.wind_fc_kmh = row.value
       else if (row.metric === 'wind_dir_d0') { p._wind_d0 = row.value; p._wind_d0_at = row.obs_time }
       else if (row.metric === 'wind_dir_d1') { p._wind_d1 = row.value; p._wind_d1_at = row.obs_time }
-      else if (row.metric === 'precip_prob_24h') p.precip_prob_24h = row.value
+      else if (row.metric === 'precip_prob_d0') p.precip_prob_24h = row.value
       else if (row.metric === 'precip_fc_d0') p.precip_fc_24h = row.value
     }
     // Observed rain (max gauge) — already-falling rain kills the stagnation term.
@@ -428,7 +429,7 @@ export function createRisk(db, washout) {
         // line. verdict.js already caps at 5; carry all of them.
         reasons: v.reasons,
       }
-      return { ...p, score, band: band(score), delta, card }
+      return { ...p, score, band: band(score), delta, delta_reference_at: delta === null ? null : prevSnapshot?.at, forecast_base_day: bangkokDate(now), card }
     // Worst air first: live PM2.5 leads (nulls last), watch score breaks ties.
     // People triage by "where is the dust?", not by composite quirks on clean days.
     }).sort((a, b) => {
@@ -511,7 +512,7 @@ export function createRisk(db, washout) {
   return {
     get() {
       const now = Date.now()
-      if (!cache || now - cacheAt > CONFIG.risk.cacheMs) {
+      if (!cache || now - cacheAt > CONFIG.risk.cacheMs || bangkokDate(now) !== bangkokDate(cacheAt)) {
         cache = compute()
         cacheAt = now
         // Mirror to kv so background jobs (line-push cron, dead-sensor
