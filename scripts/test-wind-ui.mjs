@@ -264,7 +264,8 @@ function placesCard(risk) {
     getJson: never, on() {}, emit() {},
     windRowText: wind.windRowText,
   })
-  vm.runInContext(stripImports(file('public/js/panels/split.js')), ctx)
+  vm.runInContext(['pm25Reading.js', 'forecastDate.js', 'panels/split.js']
+    .map(path => stripImports(file('public/js/' + path))).join('\n'), ctx)
   return withDocument(document, () => vm.runInContext(
     `dataCard({data:{risk:${JSON.stringify(risk)},name_th:"เชียงใหม่",name_en:"Chiang Mai",province_th:"เชียงใหม่",province_en:"Chiang Mai",lat:18.8,lng:98.98}},1,55)`,
     ctx))
