@@ -5,6 +5,7 @@ import { emit, store } from './state.js?v=2.4.143'
 import { tr, pick, BAND, LEVEL_NAME, pm25Level, bandColor, pmColorFor, PM_COLORS } from './i18n.js?v=2.4.143'
 import { fmtNum, fmtClock, escapeHtml } from './fmt.js?v=2.4.143'
 import { windRowText } from './wind.js?v=2.4.143'
+import { displayPmReading, displayStationPmReading, pmReadingLabel } from './pm25Reading.js?v=2.4.143'
 
 const BAND_COLOR = bandColor // theme-aware; single source of truth in i18n.js
 
@@ -17,7 +18,7 @@ const PM_NONE = '#B7AFA3'
 /** Marker colour for a PM2.5 reading (µg/m³) — Thai AQI 2023 steps. */
 export function pm25Color(ug) {
   const lv = pm25Level(ug)
-  return lv === null ? PM_NONE : PM_COLOR[lv]
+  return lv === null ? PM_NONE : PM_COLOR(lv)
 }
 
 export function popupHtml(title, subtitle, rows) {
@@ -41,8 +42,9 @@ export function popupHtml(title, subtitle, rows) {
 // how bad it is now, what it is expected to be, whether rain will help, and
 // which way the air is moving.
 export function provinceCardRows(p) {
+  const reading = displayPmReading(p)
   return [
-    [tr('PM2.5 สูงสุด (มคก./ลบ.ม.)', 'worst PM2.5 (µg/m³)'), p.pm25 !== null ? fmtNum(p.pm25, 0) : '—'],
+    ['PM2.5', reading ? `${fmtNum(reading.value, 1)} µg/m³ · ${pmReadingLabel(reading)}` : pmReadingLabel(null)],
     [tr('คาด PM2.5 พรุ่งนี้', 'PM2.5 forecast tomorrow'), p.pm25_fc_48h != null ? fmtNum(p.pm25_fc_48h, 0) : '—'],
     [tr('โอกาสฝน 24 ชม.', 'rain chance 24h'), p.precip_prob_24h !== null ? `${fmtNum(p.precip_prob_24h, 0)}%` : '—'],
     // Which way the air is moving. Null when the province carries no
@@ -85,8 +87,10 @@ export function paintAir(layers, stations, { getZoom } = {}) {
   if (!stations) return
   for (const s of stations) {
     if (s.lat === null || s.lng === null) continue
-    const lv = pm25Level(s.pm25)
-    const color = lv === null ? PM_NONE : PM_COLOR[lv]
+    const reading = displayStationPmReading(s)
+    const lv = reading?.current ? pm25Level(reading.value) : null
+    const color = lv === null ? PM_NONE : PM_COLOR(lv)
+    const pmText = reading ? `PM2.5 ${fmtNum(reading.value, 1)} µg/m³ · ${pmReadingLabel(reading)}` : pmReadingLabel(null)
     // Severity owns the visual hierarchy: stations past the health line
     // (level ≥4) always render as numeric badges — at EVERY zoom, level 5
     // pulsing — while good-air dots recede. A wall of green must never
@@ -95,7 +99,7 @@ export function paintAir(layers, stations, { getZoom } = {}) {
       ? L.marker([s.lat, s.lng], {
           icon: L.divIcon({
             className: '', iconSize: [22, 18],
-            html: `<div class="stn-badge lv${lv}" style="width:22px;height:18px;background:${color}">${Math.round(s.pm25)}</div>`,
+            html: `<div class="stn-badge lv${lv}" style="width:22px;height:18px;background:${color}">${Math.round(reading.value)}</div>`,
           }),
           zIndexOffset: lv * 100,
           pane: 'data',
@@ -107,18 +111,18 @@ export function paintAir(layers, stations, { getZoom } = {}) {
           pane: 'data',
         })
     marker.bindTooltip(() => `<b>${escapeHtml(tr(s.name_th, s.name_en))}</b><br>` +
-      `PM2.5 ${fmtNum(s.pm25, 0)} ${tr('มคก./ลบ.ม.', 'µg/m³')}${lv ? ` — ${LEVEL_NAME[lv][store.lang]}` : ''}`,
+      escapeHtml(pmText),
       { direction: 'top', offset: [0, -6] })
     marker.bindPopup(() => popupHtml(
       tr(s.name_th, s.name_en),
       `${store.lang === 'th' ? (s.name_en ?? '') : (s.name_th ?? '')} · ${pick(s, 'province')}`,
       [
         [tr('ระดับ', 'level'), lv ? `${lv} — ${LEVEL_NAME[lv][store.lang]}` : '—'],
-        [tr('PM2.5 (มคก./ลบ.ม.)', 'PM2.5 (µg/m³)'), fmtNum(s.pm25, 0)],
+        ['PM2.5', reading ? `${fmtNum(reading.value, 1)} µg/m³ · ${pmReadingLabel(reading)}` : pmReadingLabel(null)],
         [tr('PM10 (มคก./ลบ.ม.)', 'PM10 (µg/m³)'), fmtNum(s.pm10, 0)],
         [tr('โอโซน O₃ (ppb)', 'ozone O₃ (ppb)'), fmtNum(s.o3, 0)],
         ['AQI', fmtNum(s.aqi, 0)],
-        [tr('เวลา', 'time'), fmtClock(s.obs_time)],
+        [tr('รายงานสถานีล่าสุด', 'latest station report'), fmtClock(s.obs_time)],
       ],
     )).on('click', () => emit('station-select', { source: 'air4thai', station: s }))
     marker.addTo(layers.air)

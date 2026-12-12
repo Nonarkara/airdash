@@ -38,11 +38,21 @@ export function pmReadingLabel(reading, now = Date.now()) {
     .filter(Boolean).join(' · ')
 }
 
+function stationObservation(station) {
+  const raw = station?.pm25_time
+  const local = typeof raw === 'string' ? raw.replace(' ', 'T') : null
+  const observed_at = local && (/(?:Z|[+-]\d{2}:\d{2})$/i.test(local) ? local : local + '+07:00')
+  return { value: station?.pm25, observed_at, source: 'air4thai' }
+}
+
 /** Station snapshots also carry a separate time for their AQI and other metrics. */
 export function currentStationPmReading(station, now = Date.now()) {
-  const raw = station?.pm25_time
-  if (typeof raw !== 'string') return null
-  const local = raw.replace(' ', 'T')
-  const observed_at = /(?:Z|[+-]\d{2}:\d{2})$/i.test(local) ? local : local + '+07:00'
-  return currentPmReading({ pm25_current: { value: station.pm25, observed_at, source: 'air4thai' } }, now)
+  return currentPmReading({ pm25_current: stationObservation(station) }, now)
+}
+
+export function displayStationPmReading(station, now = Date.now()) {
+  const reading = stationObservation(station)
+  return displayPmReading({
+    pm25: reading.value, pm25_observed_at: reading.observed_at, pm25_source: reading.source, pm25_current: reading,
+  }, now)
 }
