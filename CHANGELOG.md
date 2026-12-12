@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > it solved. If a feature is in the code but not in this log, it is in the
 > wrong place.
 
+## [2.4.143] — 2026-12-13 — audit candidate held for review
+
+- Validate observation times before Air4Thai and GISTDA collection can publish current alerts or summaries.
+- Show the source, time and averaging period with the selected PM2.5 value. Keep historical estimates and 24-hour averages distinct from current readings.
+- Exclude suppressed spikes and previous-day relative forecasts from the live ticker. Preserve the alert ledger.
+
 ## [2.4.141] — 2026-12-06 — audit release candidate
 
 - Public PM2.5 readings identify screening context, observed values and model windows. Missing readings and high composite scores receive evidence-scoped guidance. The Air Story removes unsupported personal life-loss copy.
