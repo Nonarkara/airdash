@@ -511,6 +511,10 @@ function initAbout() {
   })
   on('lang', paint)
   paint()
+  if (new URLSearchParams(location.search).get('about') === 'research') {
+    open()
+    overlay.querySelector('.about-tab[data-about-pane="research"]')?.click()
+  }
 }
 
 // ASK AI button — v2 of the header collapses the full hero form into a

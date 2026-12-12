@@ -506,29 +506,16 @@
 
   <div class="about-body about-pane active" data-about-pane="about">
     <!-- Project information belongs in About, outside the live map reading path. -->
-<footer id="appfooter" class="appfooter">
-  <div class="airdash-webapp"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-black.png" width="32" height="20" alt="AirDash"></picture><a href="/install.html">Available on Android &amp; iPhone · Web app <span lang="th">· เพิ่มบนหน้าจอโฮม</span></a><button type="button" id="burn-brief-open" class="burn-brief-open" data-i18n="สรุปไฟและรอยเผา|Fire & burning briefing">สรุปไฟและรอยเผา</button></div>
-  <div class="appfooter-line appfooter-disclaimer">
-    <span class="th" data-th="เรียลไทม์เท่าที่ระบบจะทำได้ — ข้อมูลอาจมีข้อผิดพลาดจากระบบรับสัญญาณ โปรดใช้วิจารณญาณในการตัดสินใจ เราพยายามอย่างสุดความสามารถเพื่อคำนวณจากข้อมูลที่ดีที่สุดที่มีอยู่ ณ ขณะนั้น">เรียลไทม์เท่าที่ระบบจะทำได้ — ข้อมูลอาจมีข้อผิดพลาดจากระบบรับสัญญาณ โปรดใช้วิจารณญาณในการตัดสินใจ เราพยายามอย่างสุดความสามารถเพื่อคำนวณจากข้อมูลที่ดีที่สุดที่มีอยู่ ณ ขณะนั้น</span>
-    <span class="en" data-en="Real-time as the system allows. Data may have reception issues, so use judgement in any decision. We work as hard as we can to compute from the best data available at the moment.">Real-time as the system allows. Data may have reception issues, so use judgement in any decision. We work as hard as we can to compute from the best data available at the moment.</span>
-  </div>
-  <div class="appfooter-line appfooter-standards">
-    <span class="th" data-th="มาตรฐานระบบ · 7 แหล่งข้อมูลสด · ดึงทุก 10 นาที–3 ชม. · สถานีฝุ่น ~170 + เกจฝน ~1,900 ที่รายงานสด (ลงทะเบียน 5,300+) · 0 ข้อมูลจำลอง · ทุกค่าถูกบันทึกลง SQLite เพื่อตรวจสอบย้อนหลัง">มาตรฐานระบบ · 7 แหล่งข้อมูลสด · ดึงทุก 10 นาที–3 ชม. · สถานีฝุ่น ~170 + เกจฝน ~1,900 ที่รายงานสด (ลงทะเบียน 5,300+) · 0 ข้อมูลจำลอง · ทุกค่าถูกบันทึกลง SQLite เพื่อตรวจสอบย้อนหลัง</span>
-    <span class="en" data-en="System standards · 7 live data sources · refreshed every 10 min–3 h · ~170 air-quality stations + ~1,900 rain gauges live (5,300+ registered) · 0 mock data · every reading persisted to SQLite for full audit trail">System standards · 7 live data sources · refreshed every 10 min–3 h · ~170 air-quality stations + ~1,900 rain gauges live (5,300+ registered) · 0 mock data · every reading persisted to SQLite for full audit trail</span>
-  </div>
-  <div class="appfooter-line appfooter-core">
-    <span class="th" data-th="แก่นของระบบนี้ · คำนวณจากข้อมูลที่ดีที่สุดที่หาได้ เพื่อหาแนวทางปกป้องสุขภาพและรักษาชีวิต — นี่คือเป้าหมายสูงสุดของ AirDash">แก่นของระบบนี้ · คำนวณจากข้อมูลที่ดีที่สุดที่หาได้ เพื่อหาแนวทางปกป้องสุขภาพและรักษาชีวิต — นี่คือเป้าหมายสูงสุดของ AirDash</span>
-    <span class="en" data-en="Core idea of this system · compute from the best data we can find, to map out the possibilities of protecting health and saving lives — that is AirDash's highest goal.">Core idea of this system · compute from the best data we can find, to map out the possibilities of protecting health and saving lives — that is AirDash's highest goal.</span>
-  </div>
-</footer>
 
-    <!-- Hero image — the project poster. Same artwork as the GitHub README hero.
-         Lives at the top of the about panel so a first-time visitor who
-         opens About sees the project identity immediately. Sits above the
-         owner card so the photo and bio don't have to fight for attention. -->
-    <section class="about-hero">
-      <img src="/img/hero-thumb.png" alt="Dr Non's AIRDASH — Thailand's Air Quality Dashboard"
-           loading="lazy" width="1200" height="800">
+
+    <section class="about-intro">
+      <p class="about-intro-kicker" data-i18n="โครงการคุณภาพอากาศประเทศไทย|THAILAND AIR QUALITY PROJECT">โครงการคุณภาพอากาศประเทศไทย</p>
+      <h2 data-i18n="ทำความเข้าใจอากาศที่เราหายใจ|Understand the air we breathe">ทำความเข้าใจอากาศที่เราหายใจ</h2>
+      <p data-i18n="ติดตามค่าฝุ่นที่ตรวจวัด แยกจากแบบจำลองและสัญญาณเตือน แล้วสำรวจข้อมูลย้อนหลังของ AirDash|Follow measured PM2.5 alongside clearly labelled forecasts and alerts. Explore the observations AirDash has collected over time.">ติดตามค่าฝุ่นที่ตรวจวัด แยกจากแบบจำลองและสัญญาณเตือน แล้วสำรวจข้อมูลย้อนหลังของ AirDash</p>
+      <div class="about-intro-links">
+        <button type="button" data-research-open="report" data-i18n="ดูรายงานย้อนหลัง|Explore the monitoring reports">ดูรายงานย้อนหลัง</button>
+        <button type="button" data-research-open="methods" data-i18n="อ่านวิธีคำนวณ|Read the methods">อ่านวิธีคำนวณ</button>
+      </div>
     </section>
     <!-- Owner block: Dr Non Arkaraprasertkul -->
     <section class="about-card about-owner">
@@ -545,6 +532,16 @@
       </div>
     </section>
 
+    <details class="about-background">
+      <summary data-i18n="ที่มาของโครงการ ประวัติผู้ก่อตั้ง และผลงาน|Project origins, founder and publications">ที่มาของโครงการ ประวัติผู้ก่อตั้ง และผลงาน</summary>
+    <!-- Hero image — the project poster. Same artwork as the GitHub README hero.
+         Lives at the top of the about panel so a first-time visitor who
+         opens About sees the project identity immediately. Sits above the
+         owner card so the photo and bio don't have to fight for attention. -->
+    <section class="about-hero">
+      <img src="/img/hero-thumb.png" alt="Dr Non's AIRDASH — Thailand's Air Quality Dashboard"
+           loading="lazy" width="1200" height="800">
+    </section>
     <!-- Bio: condensed background, education, awards -->
     <section class="about-card about-bio">
       <div class="eyebrow" data-th="ประวัติ · การศึกษา · รางวัล" data-en="BIO · EDUCATION · AWARDS">ประวัติ · การศึกษา · รางวัล</div>
@@ -772,6 +769,8 @@
       </ol>
     </section>
 
+    </details>
+
     <!-- Partner logos: depa + Smart City Thailand Office -->
     <section class="about-card about-partners">
       <div class="about-partner">
@@ -824,8 +823,8 @@
         <div class="about-line-col">
           <div class="about-line-tag">A · OA</div>
           <h4 data-th="เพิ่มเพื่อน AirDash OA" data-en="Follow the AirDash OA">เพิ่มเพื่อน AirDash OA</h4>
-          <p data-th="ทุกครั้งที่สถานีใดสถานีหนึ่งเกินค่ามาตรฐานรายวัน 37.5 µg/m³ คุณจะได้รับข้อความสรุปแบบย่อ (≤ 1 ข้อความ/30 นาที) ไม่ต้องสมัคร ไม่เก็บข้อมูลใด ๆ" data-en="Whenever any station crosses Thailand's 37.5 µg/m³ daily standard, you get a short digest push (≤ 1 push/30 min). No signup, no data collected.">
-            ทุกครั้งที่สถานีใดสถานีหนึ่งเกินค่ามาตรฐานรายวัน 37.5 µg/m³ คุณจะได้รับข้อความสรุปแบบย่อ (≤ 1 ข้อความ/30 นาที) ไม่ต้องสมัคร ไม่เก็บข้อมูลใด ๆ
+          <p data-th="ติดตามบัญชีทางการเพื่อดูข้อความแจ้งเตือนจาก AirDash สำหรับข้อมูลรายสถานี ให้ตรวจค่าฝุ่นและเวลาตรวจวัดบนแดชบอร์ด" data-en="Follow the official account for AirDash alert posts. Check the dashboard for individual station values and observation times.">
+            ติดตามบัญชีทางการเพื่อดูข้อความแจ้งเตือนจาก AirDash สำหรับข้อมูลรายสถานี ให้ตรวจค่าฝุ่นและเวลาตรวจวัดบนแดชบอร์ด
           </p>
           <a class="about-line-cta" href="https://line.me/R/ti/p/@630xxaki" target="_blank" rel="noopener" data-th="เปิด LINE แล้วเพิ่มเพื่อน →" data-en="Open LINE and add @630xxaki →">เปิด LINE แล้วเพิ่มเพื่อน →</a>
         </div>
@@ -846,11 +845,9 @@
     <!-- Methodology pointer -->
     <section class="about-card">
       <div class="eyebrow" data-th="วิธีใช้งาน · แหล่งข้อมูล · เอกสารวิจัย" data-en="USAGE · SOURCES · RESEARCH PAPER">วิธีใช้งาน · แหล่งข้อมูล · เอกสารวิจัย</div>
-      <p data-th="AirDash ดึงข้อมูลจาก 7 แหล่งสาธารณะทุก 10 นาที–3 ชม. (คพ./Air4Thai · อุตุฯ · สสน. · Open-Meteo · CAMS/Copernicus · NOAA · NASA GPM · RainViewer · ข่าว RSS) — ไม่มีการจำลองข้อมูล ทุกค่าที่วัดได้ถูกเก็บลง SQLite เพื่อวิเคราะห์รูปแบบระยะยาว ดูรายละเอียดเต็มได้ที่เอกสารวิชาการในโฟลเดอร์ knowledge/" data-en="AirDash streams 7 public sources every 10 min–3 h (PCD/Air4Thai · TMD · HII · Open-Meteo · CAMS/Copernicus · NOAA · NASA GPM · RainViewer · news RSS) — nothing is mocked; every reading is persisted to SQLite for long-horizon pattern analysis. Full methodology in the paper under knowledge/.">
-        AirDash ดึงข้อมูลจาก 7 แหล่งสาธารณะทุก 10 นาที–3 ชม. (คพ./Air4Thai · อุตุฯ · สสน. · Open-Meteo · CAMS/Copernicus · NOAA · NASA GPM · RainViewer · ข่าว RSS) — ไม่มีการจำลองข้อมูล ทุกค่าที่วัดได้ถูกเก็บลง SQLite เพื่อวิเคราะห์รูปแบบระยะยาว ดูรายละเอียดเต็มได้ที่เอกสารวิชาการในโฟลเดอร์ knowledge/
-      </p>
+      <p data-i18n="ดูแหล่งข้อมูล วิธีคำนวณ และข้อจำกัดในแท็บงานวิจัย เปิดพรีพรินต์เพื่ออ่านเอกสารฉบับเต็ม|Open Research for data sources, calculations and their limits. The Preprint tab holds the manuscript and supplements.">ดูแหล่งข้อมูล วิธีคำนวณ และข้อจำกัดในแท็บงานวิจัย เปิดพรีพรินต์เพื่ออ่านเอกสารฉบับเต็ม</p>
       <div class="about-links">
-        <a href="#" id="research-paper-link" data-th="อ่านเอกสารวิชาการ →" data-en="Read the research paper →">อ่านเอกสารวิชาการ →</a>
+        <a href="#" id="research-paper-link" data-research-open="methods" data-th="เปิดวิธีคำนวณ →" data-en="Open the methods →">เปิดวิธีคำนวณ →</a>
         <a href="https://github.com/Nonarkara/AirDash-Blueprint" target="_blank" rel="noopener" data-th="สร้างเองได้ → Build Your Own" data-en="Build Your Own →">Build Your Own →</a>
         <a href="https://depa.or.th" target="_blank" rel="noopener" data-th="depa.or.th" data-en="depa.or.th">depa.or.th</a>
         <a href="https://smartcitythailand.or.th" target="_blank" rel="noopener" data-th="smartcitythailand.or.th" data-en="smartcitythailand.or.th">smartcitythailand.or.th</a>
@@ -860,6 +857,21 @@
     <div class="about-fineprint" data-th="© 2026 ดร.นน อัครประเสริฐกุล · สงวนลิขสิทธิ์ · ข้อมูลจากหน่วยงานภาครัฐเป็นของผู้ให้บริการแต่ละแห่ง · โครงการนี้จัดทำภายใต้สำนักงานส่งเสริมเศรษฐกิจดิจิทัล (depa) และสำนักงานเมืองอัจฉริยะประเทศไทย" data-en="© 2026 Dr Non Arkaraprasertkul · All rights reserved · Data sourced from each respective Thai government agency · Produced under the Digital Economy Promotion Agency (depa) and the Smart City Thailand Office.">
       © 2026 ดร.นน อัครประเสริฐกุล · สงวนลิขสิทธิ์ · ข้อมูลจากหน่วยงานภาครัฐเป็นของผู้ให้บริการแต่ละแห่ง · โครงการนี้จัดทำภายใต้สำนักงานส่งเสริมเศรษฐกิจดิจิทัล (depa) และสำนักงานเมืองอัจฉริยะประเทศไทย
     </div>
+<footer id="appfooter" class="appfooter">
+  <div class="airdash-webapp"><picture class="airdash-mark"><source media="(prefers-color-scheme: dark)" srcset="/img/brand/airdash-signal-white.png"><img src="/img/brand/airdash-signal-black.png" width="32" height="20" alt="AirDash"></picture><a href="/install.html">Available on Android &amp; iPhone · Web app <span lang="th">· เพิ่มบนหน้าจอโฮม</span></a><button type="button" id="burn-brief-open" class="burn-brief-open" data-i18n="สรุปไฟและรอยเผา|Fire & burning briefing">สรุปไฟและรอยเผา</button></div>
+  <div class="appfooter-line appfooter-disclaimer">
+    <span class="th" data-th="เรียลไทม์เท่าที่ระบบจะทำได้ — ข้อมูลอาจมีข้อผิดพลาดจากระบบรับสัญญาณ โปรดใช้วิจารณญาณในการตัดสินใจ เราพยายามอย่างสุดความสามารถเพื่อคำนวณจากข้อมูลที่ดีที่สุดที่มีอยู่ ณ ขณะนั้น">เรียลไทม์เท่าที่ระบบจะทำได้ — ข้อมูลอาจมีข้อผิดพลาดจากระบบรับสัญญาณ โปรดใช้วิจารณญาณในการตัดสินใจ เราพยายามอย่างสุดความสามารถเพื่อคำนวณจากข้อมูลที่ดีที่สุดที่มีอยู่ ณ ขณะนั้น</span>
+    <span class="en" data-en="Real-time as the system allows. Data may have reception issues, so use judgement in any decision. We work as hard as we can to compute from the best data available at the moment.">Real-time as the system allows. Data may have reception issues, so use judgement in any decision. We work as hard as we can to compute from the best data available at the moment.</span>
+  </div>
+  <div class="appfooter-line appfooter-standards">
+    <span class="th" data-th="มาตรฐานระบบ · 7 แหล่งข้อมูลสด · ดึงทุก 10 นาที–3 ชม. · สถานีฝุ่น ~170 + เกจฝน ~1,900 ที่รายงานสด (ลงทะเบียน 5,300+) · 0 ข้อมูลจำลอง · ทุกค่าถูกบันทึกลง SQLite เพื่อตรวจสอบย้อนหลัง">มาตรฐานระบบ · 7 แหล่งข้อมูลสด · ดึงทุก 10 นาที–3 ชม. · สถานีฝุ่น ~170 + เกจฝน ~1,900 ที่รายงานสด (ลงทะเบียน 5,300+) · 0 ข้อมูลจำลอง · ทุกค่าถูกบันทึกลง SQLite เพื่อตรวจสอบย้อนหลัง</span>
+    <span class="en" data-en="System standards · 7 live data sources · refreshed every 10 min–3 h · ~170 air-quality stations + ~1,900 rain gauges live (5,300+ registered) · 0 mock data · every reading persisted to SQLite for full audit trail">System standards · 7 live data sources · refreshed every 10 min–3 h · ~170 air-quality stations + ~1,900 rain gauges live (5,300+ registered) · 0 mock data · every reading persisted to SQLite for full audit trail</span>
+  </div>
+  <div class="appfooter-line appfooter-core">
+    <span class="th" data-th="แก่นของระบบนี้ · คำนวณจากข้อมูลที่ดีที่สุดที่หาได้ เพื่อหาแนวทางปกป้องสุขภาพและรักษาชีวิต — นี่คือเป้าหมายสูงสุดของ AirDash">แก่นของระบบนี้ · คำนวณจากข้อมูลที่ดีที่สุดที่หาได้ เพื่อหาแนวทางปกป้องสุขภาพและรักษาชีวิต — นี่คือเป้าหมายสูงสุดของ AirDash</span>
+    <span class="en" data-en="Core idea of this system · compute from the best data we can find, to map out the possibilities of protecting health and saving lives — that is AirDash's highest goal.">Core idea of this system · compute from the best data we can find, to map out the possibilities of protecting health and saving lives — that is AirDash's highest goal.</span>
+  </div>
+</footer>
   </div>
 
   <div class="about-body about-pane" data-about-pane="manual">
@@ -867,7 +879,18 @@
   </div>
 
   <div class="about-body about-pane" data-about-pane="research">
-    <div class="research-scroll" id="research-content"></div>
+    <div class="research-toolbar">
+      <div role="group" aria-label="Research view">
+        <button type="button" data-research-mode="report" aria-pressed="true" data-i18n="รายงานย้อนหลัง|Monitoring reports">รายงานย้อนหลัง</button>
+        <button type="button" data-research-mode="methods" aria-pressed="false" data-i18n="วิธีคำนวณ|Methods">วิธีคำนวณ</button>
+      </div>
+      <div class="report-language" role="group" aria-label="Language">
+        <button type="button" lang="th" data-report-lang="th" aria-label="ภาษาไทย">ไทย</button>
+        <button type="button" lang="en" data-report-lang="en" aria-label="English">EN</button>
+      </div>
+    </div>
+    <div id="operations-report" tabindex="0" role="region" aria-label="AirDash monitoring report"></div>
+    <div class="research-scroll" id="research-content" hidden></div>
   </div>
 
   <div class="about-body about-pane" data-about-pane="preprint">

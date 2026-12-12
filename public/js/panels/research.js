@@ -1,3 +1,4 @@
+import { showOperationsReport } from './operationsReport.js?v=2.4.144'
 // Research Paper panel — renders the full bilingual academic paper inside
 // the About overlay's "Research Paper" tab, with custom SVG infographics,
 // the complete source catalog, citations, and CSV dataset download.
@@ -1542,7 +1543,6 @@ function buildToc(container, savedTop = null) {
 }
 
 let catalogCache = null
-let rendered = false
 
 async function loadCatalog() {
   if (catalogCache) return catalogCache
@@ -1581,9 +1581,8 @@ function paint() {
   container.innerHTML = `<aside class="rp-index">
     <div class="rp-index-head"><h2>${tr('งานวิจัยและวิธีคำนวณ', 'Research & methods')}</h2>
     <p>${tr('เลือกประเด็น แล้วอ่านหลักฐาน วิธีคำนวณ และข้อจำกัดคู่กัน', 'Choose a question. Read the evidence, calculation and limits together.')}</p>
-    <div class="rp-language" role="group" aria-label="Language"><button type="button" data-rp-lang="th" lang="th" aria-pressed="${store.lang === 'th'}">ไทย</button><button type="button" data-rp-lang="en" lang="en" aria-pressed="${store.lang === 'en'}">EN</button></div></div>
+    </div>
   </aside><article class="rp-reading" tabindex="0" aria-label="${tr('เนื้อหาเอกสารวิจัย', 'Research paper')}"><div class="rp-paper">${sections.join('')}</div></article>`
-  container.querySelectorAll('[data-rp-lang]').forEach(button => button.addEventListener('click', () => setLang(button.dataset.rpLang)))
 
   // Re-paint bilingual nodes
   for (const node of container.querySelectorAll('[data-th][data-en]')) {
@@ -1655,45 +1654,65 @@ function paint() {
     })
   }
 
-  rendered = true
 }
 
-export async function initResearch() {
-  // The About overlay tab switcher
+export function initResearch() {
   const overlay = document.getElementById('about-overlay')
   if (!overlay) return
 
-  // Tab switching within About overlay
   const tabs = overlay.querySelectorAll('.about-tab')
-  tabs.forEach((tab) => {
+  const modes = overlay.querySelectorAll('[data-research-mode]')
+  const languages = overlay.querySelectorAll('[data-report-lang]')
+  const report = document.getElementById('operations-report')
+  const methods = document.getElementById('research-content')
+  let mode = location.hash.startsWith('#rp-') ? 'methods' : 'report'
+  function showResearch() {
+    const isReport = mode === 'report'
+    const reportLabel = tr('รายงานการตรวจวัดของ AirDash', 'AirDash monitoring report')
+    report.setAttribute('aria-label', reportLabel)
+    report.hidden = !isReport
+    methods.hidden = isReport
+    for (const button of modes) button.setAttribute('aria-pressed', button.dataset.researchMode === mode)
+    for (const button of languages) button.setAttribute('aria-pressed', button.dataset.reportLang === store.lang)
+    if (isReport) showOperationsReport(report)
+    else {
+      paint()
+      if (!catalogCache) loadCatalog().then(() => {
+        if (mode === 'methods' && !methods.hidden && catalogCache) paint()
+      })
+    }
+  }
+
+  for (const tab of tabs) {
     tab.addEventListener('click', () => {
       const target = tab.dataset.aboutPane
-      tabs.forEach((t) => t.classList.toggle('active', t === tab))
-      overlay.querySelectorAll('.about-pane').forEach((p) => {
-        p.classList.toggle('active', p.dataset.aboutPane === target)
+      tabs.forEach(t => {
+        t.classList.toggle('active', t === tab)
+        if (t === tab) t.setAttribute('aria-current', 'page')
+        else t.removeAttribute('aria-current')
       })
-      if (target === 'research') {
-        paint()
-        if (!catalogCache) loadCatalog().then(() => paint())
-      }
-    })
-  })
-
-  // "Read the research paper" link in About tab → switch to research tab
-  const paperLink = document.getElementById('research-paper-link')
-  if (paperLink) {
-    paperLink.addEventListener('click', (e) => {
-      e.preventDefault()
-      const researchTab = overlay.querySelector('.about-tab[data-about-pane="research"]')
-      if (researchTab) researchTab.click()
+      overlay.querySelectorAll('.about-pane').forEach(pane => {
+        pane.classList.toggle('active', pane.dataset.aboutPane === target)
+      })
+      if (target === 'research') showResearch()
     })
   }
 
-  // Re-paint on language change
-  on('lang', () => {
-    if (rendered) paint()
+  for (const button of modes) button.addEventListener('click', () => {
+    if (mode === button.dataset.researchMode) return
+    mode = button.dataset.researchMode
+    showResearch()
   })
-
-  // Load catalog in background (non-blocking)
-  loadCatalog()
+  for (const button of languages) button.addEventListener('click', () => setLang(button.dataset.reportLang))
+  for (const button of overlay.querySelectorAll('[data-research-open]')) {
+    button.addEventListener('click', event => {
+      event.preventDefault()
+      mode = button.dataset.researchOpen
+      overlay.querySelector('.about-tab[data-about-pane="research"]')?.click()
+      overlay.querySelector(`[data-research-mode="${mode}"]`)?.focus()
+    })
+  }
+  on('lang', () => {
+    if (overlay.querySelector('.about-tab[data-about-pane="research"].active')) showResearch()
+  })
 }
