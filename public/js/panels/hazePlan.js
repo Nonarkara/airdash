@@ -1,3 +1,4 @@
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 // Preparation aid: observed/estimated PM, model outlook and upwind-fire evidence
 // stay separate. No smoke arrival time or clean-air destination is invented.
 import { store } from '../state.js?v=2.4.143'
@@ -24,7 +25,7 @@ const fireLevel = {
 /** One option line: the place, the measured PM2.5 and the reason it is on the list. */
 export function optionLabel(row) {
   const name = store.lang==='th' ? row.p.province_th : row.p.province_en
-  const pm = Number.isFinite(row.p.pm25) ? `PM2.5 ${Math.round(row.p.pm25)}` : tr('ไม่มีค่าฝุ่น','no PM2.5')
+  const pm = row.reading?.current ? `PM2.5 ${num(row.reading.value)}` : tr('ไม่มีค่าฝุ่นปัจจุบัน','no current PM2.5')
   return `${name} · ${pm} · ${reasonText(row)}`
 }
 /** Why a province is on the list, in words that differ between provinces. */
@@ -203,7 +204,9 @@ async function load(host,snapshot) {
     const f=fc.get(p.province_code),s=sm.get(p.province_code)
     const values=[f?.forecast?.pm25_d0,f?.forecast?.pm25_d1,f?.forecast?.pm25_d2].filter(Number.isFinite)
     const max=values.length?Math.max(...values):null
-    return {p,f,s,r:rn.get(p.province_code),max,state:planningState(p.pm25,max,s?.upwind_fires)}
+    const reading = displayPmReading(p)
+    return {p,f,s,r:rn.get(p.province_code),max,reading,
+      state:planningState(reading?.current ? reading.value : null,max,s?.upwind_fires)}
   })
   const order={protect:0,prepare:1,watch:2,unknown:3,monitor:4}
   // Within "watch" every province can carry the same state once the burning
@@ -222,9 +225,8 @@ async function load(host,snapshot) {
   const draw=async()=>{
     const row=rows.find(r=>r.p.province_code===selected)
     if (!row) {host.innerHTML=`<p>${tr('ยังไม่มีข้อมูลจังหวัด','Province data unavailable')}</p>`;return}
-    const {p,f,s,r,max,state}=row
+    const {p,f,s,r,state,reading}=row
     const name=store.lang==='th'?p.province_th:p.province_en
-    const source=p.pm25_source==='air4thai'?'PCD / Air4Thai':p.pm25_source==='gistda_satellite'?tr('ค่าประมาณ GISTDA','GISTDA estimate'):tr('ไม่ทราบแหล่ง','Source unspecified')
     // The wind comes from the RISK row and the fires from the SMOKE row. Both
     // engines read the same Open-Meteo column for the same province, and the
     // agreement is asserted live (77/77) by scripts/test-wind-direction.mjs.
@@ -234,11 +236,11 @@ async function load(host,snapshot) {
       <label>${tr('เลือกจังหวัด (เรียงตามสัญญาณที่ควรติดตาม)','Province (ordered by preparation signals)')}<select data-plan-province>${options}</select></label>
       <p class="haze-plan-verdict" data-state="${state}">${esc(name)} · ${esc(reasonText(row))}</p>
       <div class="haze-plan-grid">
-      <article><h4>1 · ${tr('ฝุ่นที่มีอยู่','Pollution now')}</h4><strong>${num(p.pm25)} µg/m³</strong><p>${esc(source)} · ${tr('ค่าสูงสุดในจังหวัด ไม่ใช่ทุกจุด','Provincial maximum; not every location')}</p></article>
+      <article><h4>1 · ${reading?.current ? tr('ค่าฝุ่นปัจจุบัน','Current PM2.5') : tr('ค่าฝุ่นที่รายงานล่าสุด','Last reported PM2.5')}</h4><strong>${reading ? num(reading.value) + ' µg/m³' : '—'}</strong><p>${esc(pmReadingLabel(reading))}</p></article>
       <article><h4>2 · ${tr('แบบจำลองฝุ่น','PM model outlook')}</h4><strong>${num(f?.forecast?.pm25_d0)} → ${num(f?.forecast?.pm25_d1)} → ${num(f?.forecast?.pm25_d2)}</strong><p>µg/m³ · ${tr('วันนี้ / พรุ่งนี้ / มะรืน · CAMS ปรับอคติ','Today / tomorrow / following day · bias-adjusted CAMS')}</p><details><summary>${tr('ข้อมูลต้นทาง → ค่าที่ปรับแล้ว','Source model → adjusted outlook')}</summary><p>${tr('CAMS ต้นทาง','Source CAMS')}: ${num(f?.forecast?.cams_raw_d0)} → ${num(f?.forecast?.cams_raw_d1)} → ${num(f?.forecast?.cams_raw_d2)} µg/m³<br>${tr('ตัวคูณปรับอคติ','Bias multiplier')}: ${num(f?.forecast?.bias_ratio)} · ${esc(f?.forecast?.bias_scope??'—')}</p><p>${tr('ค่าต้นทางนี้ยังเป็นแบบจำลอง ไม่ใช่ค่าตรวจวัด การปรับด้วยสถานีไม่ได้ทำให้เป็นหลักฐานอิสระ','The source values are already modelled, not measurements. Station adjustment does not make an independent observation.')}</p></details></article>
       <article><h4>3 · ${tr('ไฟและลม','Fire and wind')}</h4><strong>${num(s?.upwind_fires)} ${tr('จุดเหนือลม','upwind detections')}</strong><p>${windTxt?esc(windTxt):tr('ลมไม่พร้อม','Wind unavailable')} · ${esc(windBasisLabel(p.wind_basis))}</p><p>${tr('ไฟย้อนหลัง 48 ชม. ภายใน 500 กม. ไม่ใช่ขนาดพื้นที่เผา หรือเวลาควันมาถึง','48-hour detections within 500 km; not burned area or smoke arrival time')}</p></article>
       <article><h4>4 · ${tr('ฝนที่อาจช่วย','Possible rain relief')}</h4><strong>${num(r?.fc_days?.[0]?.mm)} mm · ${num(r?.fc_days?.[0]?.prob)}%</strong><p>${tr('ฝนรวม / โอกาสฝนวันนี้ ไม่ระบุเวลาหรือทุกจุด','Today’s total / chance; not exact timing or every location')}</p><p>${tr('วัดฝุ่นซ้ำหลังฝน — ไม่หักฝนจากค่าฝุ่นที่วัดอยู่','Recheck PM after rain; measured pollution is not cancelled by rain')}</p></article></div>
-      <div class="haze-plan-maps"><button type="button" data-view="pollution">${tr('แผนที่ฝุ่นตอนนี้','Pollution now map')}</button><button type="button" data-view="transport">${tr('สัญญาณไฟเหนือลม + ลม','Upwind fire signals + wind')}</button><button type="button" data-view="rain">${tr('แผนที่ฝน','Rain map')}</button></div>
+      <div class="haze-plan-maps"><button type="button" data-view="pollution">${tr('แผนที่ค่าฝุ่น','PM2.5 map')}</button><button type="button" data-view="transport">${tr('สัญญาณไฟเหนือลม + ลม','Upwind fire signals + wind')}</button><button type="button" data-view="rain">${tr('แผนที่ฝน','Rain map')}</button></div>
       <div data-aerosol-slot></div>
       <p>${state==='protect'?tr('ลดกิจกรรมกลางแจ้ง เตรียมห้องอากาศสะอาดและเครื่องกรอง HEPA ใช้หน้ากากกรองอนุภาคที่กระชับเมื่อจำเป็นต้องออกนอกอาคาร','Reduce outdoor exertion; use a cleaner-air room and HEPA filtration. Use a well-fitting particulate respirator when outdoor exposure is unavoidable.'):tr('เตรียมเครื่องกรองและหน้ากาก ตรวจค่าฝุ่นก่อนเดินทาง หากคิดย้ายที่พัก ให้ตรวจค่าฝุ่นปัจจุบันและพยากรณ์ที่ปลายทางด้วย ไม่ใช้ลูกศรลมตัดสินเพียงอย่างเดียว','Prepare filtration and respirators; check readings before travel. If considering another location, check its current PM and forecast too. Wind arrows alone cannot establish a cleaner destination.')}</p>
       <details><summary>${tr('จัดห้องอากาศสะอาดอย่างไร','Prepare a cleaner-air room')}</summary><p>${tr('เลือกห้องที่ทุกคนพักได้ ปิดประตูหน้าต่างช่วงอากาศข้างนอกแย่ หากยังรักษาอุณหภูมิที่ปลอดภัยได้ ใช้เครื่องกรอง HEPA ขนาดเหมาะกับห้อง ไม่ผลิตโอโซน งดสูบบุหรี่ ธูป และการทำอาหารที่เกิดควันในห้อง อย่าปิดทางออกฉุกเฉิน ถ้าบ้านร้อนหรือควันเข้ามาก ให้หาพื้นที่พักที่เย็นและอากาศสะอาดกว่า', 'Choose a room everyone can use. Close windows and doors while outdoor air is poor, provided indoor heat stays safe. Run a room-sized HEPA cleaner that does not produce ozone. Avoid smoking, incense and smoky cooking indoors; keep exits clear. If the home becomes too hot or smoky, seek a cooler, cleaner-air space.')}</p><a href="https://www.epa.gov/wildfires/how-create-cleaner-air-room-home" target="_blank" rel="noopener">${tr('คู่มือห้องอากาศสะอาด · US EPA','Cleaner-air room guide · US EPA')}</a></details>

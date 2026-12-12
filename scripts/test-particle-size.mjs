@@ -113,7 +113,7 @@ check('the province rows publish the station and the observation time',
   /particle:\s*sizeByProvince\.get\(code\)/.test(science) && /observed_at/.test(science),
   'a size signal with no station and no time is not auditable')
 check('the province pm25 is not taken from the size station',
-  /const pm25 = ground\.get\(code\)/.test(science),
+  /const reading = ground\.get\(code\)/.test(science),
   'the published pm25 must stay the worst station\'s value')
 
 // ── the story page ───────────────────────────────────────────────────────

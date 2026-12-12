@@ -37,3 +37,12 @@ export function pmReadingLabel(reading, now = Date.now()) {
     reading.source === 'aggregate' ? tr('ข้อมูลเก่าสุด', 'oldest reading') + ' ' + age : age]
     .filter(Boolean).join(' · ')
 }
+
+/** Station snapshots also carry a separate time for their AQI and other metrics. */
+export function currentStationPmReading(station, now = Date.now()) {
+  const raw = station?.pm25_time
+  if (typeof raw !== 'string') return null
+  const local = raw.replace(' ', 'T')
+  const observed_at = /(?:Z|[+-]\d{2}:\d{2})$/i.test(local) ? local : local + '+07:00'
+  return currentPmReading({ pm25_current: { value: station.pm25, observed_at, source: 'air4thai' } }, now)
+}

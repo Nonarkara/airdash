@@ -1,3 +1,4 @@
+import { currentPmReading, currentStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.143'
 import { hazePlanBlock } from './hazePlan.js?v=2.4.143'
 // National analytics panel — the one-screen operator view.
 // Three KPI cards · three top-5 lists · one 14-day PM2.5 bar chart · one
@@ -68,11 +69,12 @@ async function render(snap) {
   const dustLoadPct = n.dustLoadPct ?? 0
   const dustyCount = n.dustyProvinceCount ?? 0
   const dustSampled = n.dustSampledCount ?? provs.length
-  const worst = n.worstPm25 ?? null
+  const worst = n.worstCurrentPm25
+  const worstReading = currentPmReading({ pm25_current: worst })
 
   // ── Top-5 lists ─────────────────────────────────────────────────────
   const topRisk = topN(provs, 'score', 5)
-  const topPm   = topN(provs, 'pm25', 5)
+  const topPm   = topN(provs.map((p) => ({ ...p, pm25: currentPmReading(p)?.value })), 'pm25', 5)
   const topRain = topN(provs, 'rain_obs_24h', 5)
   const regionalDist = regionDist(provs)
 
@@ -106,8 +108,8 @@ async function render(snap) {
 
     kpiRow([
       { th: 'PM2.5 สูงสุดตอนนี้', en: 'WORST PM2.5 NOW',
-        value: worst?.ug != null ? fmtNum(worst.ug, 0) + ' µg' : '—',
-        sub: worst ? L(worst.province_th ?? '', worst.province_en ?? worst.province_th ?? '') : L('ไม่มีข้อมูล', 'no data'),
+        value: worstReading ? fmtNum(worstReading.value, 1) + ' µg' : '—',
+        sub: worstReading ? `${L(worst.province_th ?? '', worst.province_en ?? worst.province_th ?? '')} · ${pmReadingLabel(worstReading)}` : L('ไม่มีข้อมูลปัจจุบัน', 'no current data'),
         color: '#C8453A' },
       { th: 'จังหวัดฝุ่นเกินเกณฑ์', en: 'DUST LOAD',
         value: dustLoadPct + '%',
@@ -224,9 +226,11 @@ const SEVERE_UG = 37.5
 const VERY_SEVERE_UG = 75
 
 function severeRow(snap, L) {
-  const severe = (snap?.air ?? [])
-    .filter((s) => (s.pm25 ?? 0) >= SEVERE_UG)
-    .sort((a, b) => b.pm25 - a.pm25)
+  const now = Date.now()
+  const current = (snap?.air ?? []).map((station) => ({ station, reading: currentStationPmReading(station, now) }))
+    .filter(({ reading }) => reading)
+  const severe = current.filter(({ reading }) => reading.value >= SEVERE_UG)
+    .sort((a, b) => b.reading.value - a.reading.value)
     .slice(0, 6)
 
   const head = el('div', { class: 'ana-severe-head' },
@@ -235,19 +239,20 @@ function severeRow(snap, L) {
   if (!severe.length) {
     return el('div', { class: 'ana-severe ana-severe--clear' }, head,
       el('div', { class: 'ana-severe-empty' },
-        L('ไม่มีสถานีใดเกินเกณฑ์กระทบสุขภาพ (37.5 µg/m³) ในขณะนี้',
-          'No station above the health line (37.5 µg/m³) right now')))
+        current.length
+          ? L('ไม่มีสถานีที่รายงานค่าปัจจุบันถึงเส้นเฝ้าระวัง 37.5 µg/m³', 'No current station reading at or above the 37.5 µg/m³ watch line')
+          : L('ไม่มีค่าฝุ่นปัจจุบันจากสถานีภาคพื้น', 'No current PM2.5 from ground stations')))
   }
 
   return el('div', { class: 'ana-severe' }, head,
-    ...severe.map((s) => {
-      const isVery = s.pm25 >= VERY_SEVERE_UG
+    ...severe.map(({ station: s, reading }) => {
+      const isVery = reading.value >= VERY_SEVERE_UG
       const chip = el('button', {
         class: 'ana-severe-chip' + (isVery ? ' ana-severe-chip--critical' : ''),
         type: 'button',
-        title: L('คลิกเพื่อดูบนแผนที่', 'Click to view on the map'),
+        title: pmReadingLabel(reading, now),
       },
-        el('span', { class: 'ana-severe-ug' }, `${fmtNum(s.pm25, 0)} µg`),
+        el('span', { class: 'ana-severe-ug' }, `${fmtNum(reading.value, 1)} µg`),
         el('span', { class: 'ana-severe-name' },
           `${L(s.name_th, s.name_en ?? s.name_th)} · ${L(s.province_th ?? '', s.province_en ?? s.province_th ?? '')}`))
       chip.addEventListener('click', () => emit('station-select', { source: 'air4thai', station: s }))
