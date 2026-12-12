@@ -23,11 +23,13 @@ const context = vm.createContext({
   flyToProvince() {}, showProvinceDetail() {},
 })
 const source = readFileSync(new URL('../public/js/panels/ranking.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export function initRanking', 'function initRanking')
-vm.runInContext(source + '\nglobalThis.paint = (snapshot, mode) => { rankMode = mode; render(snapshot) }', context)
+const pmSource = readFileSync(new URL('../public/js/pm25Reading.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/\bexport /g, '')
+vm.runInContext(pmSource + '\n' + source + '\nglobalThis.paint = (snapshot, mode) => { rankMode = mode; render(snapshot) }', context)
+const observed_at = new Date().toISOString()
 const fixture = { risk: { provinces: [
-  { province_code: '01', province_th: 'ก', province_en: 'Known', pm25: 27, score: 14, harm: { score: 20, social_load: 62, band: 'watch' }, danger: { score: 35 } },
+  { province_code: '01', province_th: 'ก', province_en: 'Known', pm25: 27, pm25_current: { value: 27, source: 'air4thai', observed_at }, score: 14, harm: { score: 20, social_load: 62, band: 'watch' }, danger: { score: 35 } },
   { province_code: '02', province_th: 'ข', province_en: 'Unknown', pm25: null, score: null },
-  { province_code: '03', province_th: 'ค', province_en: 'PM only', pm25: 18, score: 10 },
+  { province_code: '03', province_th: 'ค', province_en: 'PM only', pm25: 18, pm25_current: { value: 18, source: 'air4thai', observed_at }, score: 10 },
 ] } }
 const rows = () => root.children.filter(x => x.attrs?.class?.startsWith('rank-row '))
 context.paint(fixture, 'worst')

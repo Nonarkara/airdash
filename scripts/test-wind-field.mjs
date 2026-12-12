@@ -236,8 +236,9 @@ check(`every mutation was caught (${caught}/${M.length})`, caught === M.length)
 // position, because a single coordinate-less station was the first row that
 // mentioned them. The map showed 68 arrows and 77 province areas, and the
 // nine missing ones looked like a gap in the data rather than a bug.
-try {
-  const res = await fetch('http://localhost:28341/api/risk', { signal: AbortSignal.timeout(8000) })
+if (!process.env.QA_URL) console.log('SKIP live check — set QA_URL to a preview origin')
+else try {
+  const res = await fetch(new URL('/api/risk', process.env.QA_URL), { signal: AbortSignal.timeout(8000) })
   const live = await res.json()
   const provinces = live.provinces ?? []
   const unplaced = provinces.filter(p => !Number.isFinite(p.lat) || !Number.isFinite(p.lng))

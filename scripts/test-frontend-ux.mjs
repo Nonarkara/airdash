@@ -104,7 +104,7 @@ await test('closing the Window during a failed request cannot update a removed d
 {
   const science = {
     generated_at: new Date(Date.now() - 3 * 60000).toISOString(),
-    national: { pm25: 20 },
+    national: { pm25: 20, pm25_current: { value: 20, source: 'air4thai', observed_at: new Date(Date.now() - 12 * 60_000).toISOString() } },
     provinces: [], profiles: {},
   }
   const guide = [
@@ -144,7 +144,7 @@ await test('closing the Window during a failed request cannot update a removed d
     })
     s.document.getElementById = (id) => (id === 'verdict' ? box : null)
     s.document.querySelector = (sel) => (sel === '#verdict' ? box : null)
-    vm.runInContext(source('public/js/story.js'), s)
+    vm.runInContext(source('public/js/pm25Reading.js') + '\n' + source('public/js/story.js'), s)
     // `science` and `persona` are module-scoped lets, so they can only be set
     // from inside the context once the module body has run.
     s.__SCIENCE__ = science
@@ -177,7 +177,7 @@ await test('closing the Window during a failed request cannot update a removed d
   await test('verdict shows when the reading was taken', () => {
     const { s, box } = mk()
     vm.runInContext('renderVerdict(20)', s)
-    assert.ok(box.innerHTML.includes('as of'), 'a number carries its clock')
+    assert.match(box.innerHTML, /Air4Thai · 12 min ago/, 'show the selected observation time rather than response generation time')
   })
 
   // refresh() re-renders every 60 s. Assigning identical HTML into an

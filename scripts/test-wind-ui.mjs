@@ -214,7 +214,7 @@ function citizenNodes(snapshot) {
     windBadgeHtml: wind.windBadgeHtml, windCaveatText: wind.windCaveatText,
     on() {}, emit() {}, readPreference: () => null, writePreference() {}, removePreference() {},
   })
-  vm.runInContext(stripImports(file('public/js/panels/citizen.js')), ctx)
+  vm.runInContext(stripImports(file('public/js/pm25Reading.js')) + '\n' + stripImports(file('public/js/panels/citizen.js')), ctx)
   return withDocument(document, () =>
     vm.runInContext('render({code:"10",th:"เชียงใหม่",en:"Chiang Mai",lat:18.8,lng:98.98,band:"watch",score:55})', ctx))
 }
@@ -244,7 +244,7 @@ const fireNodes = citizenNodes(withFires)
 const fireWind = findByClass(fireNodes, 'citizen-wind')
 check('the wind block appears with fires too', fireWind.length === 1)
 const smokeText = findByClass(fireNodes, 'citizen-smoke').map(textOf).join(' ')
-check('the fire line keeps the fire facts', /3 fire detections upwind \(120 MW\)/.test(smokeText))
+check('the fire line keeps the fire facts', /3 detections · 120 MW distance-weighted fire power/.test(smokeText))
 check('the fire line does NOT repeat the wind — the wind block says it once',
   !/wind comes from/i.test(smokeText), 'the same wind stated twice is the incoherence this removes')
 
@@ -363,8 +363,9 @@ check('the province popup carries the wind', /windRowText\(p\) \|\| null/.test(p
 check('the popup does not invent a wind when there is none', /\|\| null/.test(paintSrc))
 
 // ── 7 · live ───────────────────────────────────────────────────────────────
-try {
-  const res = await fetch('http://localhost:28341/api/risk', { signal: AbortSignal.timeout(8000) })
+if (!process.env.QA_URL) console.log('SKIP live check — set QA_URL to a preview origin')
+else try {
+  const res = await fetch(new URL('/api/risk', process.env.QA_URL), { signal: AbortSignal.timeout(8000) })
   const live = await res.json()
   const provinces = live.provinces ?? []
   const withBearing = provinces.filter(p => p.wind_dir_deg != null)
