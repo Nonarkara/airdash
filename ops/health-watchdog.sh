@@ -405,15 +405,19 @@ try:
 except Exception: print("err")' 2>/dev/null)
 case "$snap_age" in
   none) log "warn: edge mirror holds NO /api/snapshot — a backend outage now would show visitors an error page" ;;
-  err|"") log "warn: could not read edge mirror report" ;;
-  *) if [ "$snap_age" -gt 3600 ]; then log "warn: edge mirror /api/snapshot is ${snap_age}s old — snapshots may be too slow to mirror"
-     else log "ok: edge mirror holds a ${snap_age}s-old snapshot"; fi ;;
+  (<->) if (( snap_age > 3600 )); then log "warn: edge mirror /api/snapshot is ${snap_age}s old"
+         else log "ok: edge mirror holds a ${snap_age}s-old snapshot"; fi ;;
+  *) log "warn: could not read edge mirror age" ;;
 esac
-# A live, query-free GET replenishes the mirror in the datacenter serving it.
-# Only request the large snapshot when this edge reports it missing or old.
+# One query-free request can replenish the cache at the edge serving it.
 if [[ "$snap_age" == none ]] || { [[ "$snap_age" == <-> ]] && (( snap_age > 3600 )); }; then
-  curl -fsS -o /dev/null --max-time 32 "https://air.nonarkara.org/api/snapshot" 2>/dev/null ||
+  if snapshot_headers=$(curl -fsS -D - -o /dev/null --max-time 32 "https://air.nonarkara.org/api/snapshot" 2>/dev/null); then
+    if [[ "${(L)snapshot_headers}" == *"x-airdash-mirror: 1"* ]]; then
+      log "warn: snapshot refresh served a stale mirror"
+    fi
+  else
     log "warn: snapshot mirror refresh request failed"
+  fi
 fi
 # Keep the outage net fresh for the OTHER pages too. The edge mirrors a path
 # only when a visitor hits it with no query string, so on 2026-10-11 the
@@ -584,7 +588,7 @@ if [ "$best_e" -eq 0 ]; then
   log "PROBLEM: no backup snapshot found in $OFF_DIR or $INT_DIR"
   problems=$((problems + 1))
 else
-  age_h=$(( (now_e - best_e) / 3600 )); off_age_h=$(( off_e > 0 ? (now_e - off_e) / 3600 : 9999 ))
+  age_h=$(( (now_e - best_e) / 3600 )); off_age_h=$(( off_e > 0 ? (now_e - off_e) / 3600 : 0 ))
   if [ "$age_h" -ge 36 ]; then
     log "PROBLEM: newest backup snapshot is ${age_h}h old — nightly backup is not completing (>= 36h)"
     bl=$(cat "$STATE_DIR/.watchdog-backup-notified" 2>/dev/null || echo 0); [[ "$bl" != <-> ]] && bl=0
@@ -593,8 +597,10 @@ else
       print -r -- "$now_e" > "$STATE_DIR/.watchdog-backup-notified"
     fi
     problems=$((problems + 1))
+  elif [ "$off_e" -eq 0 ]; then
+    log "warn: no off-device backup file found; newest local snapshot is ${age_h}h old"
   elif [ "$off_age_h" -ge 36 ]; then
-    log "warn: backups are DEGRADED — newest off-device snapshot is ${off_age_h}h old; only internal copies are recent (they would not survive an SSD failure). Is /Volumes/Data mounted?"
+    log "warn: the newest off-device backup file is ${off_age_h}h old; newest local snapshot is ${age_h}h old"
   else
     log "ok: backup fresh (newest snapshot ${age_h}h old, off-device ${off_age_h}h)"
   fi
@@ -669,4 +675,4 @@ fi
 # watchdog cannot report its own absence; the always-on server can, but only
 # if every run leaves proof that it happened.
 print -r -- "$(date +%s)" > "$STATE_DIR/.watchdog-heartbeat"
-log "check complete — $problems unresolved problem(s)"
+log "check complete — $problems problem(s) counted for alerting; see warnings above"
