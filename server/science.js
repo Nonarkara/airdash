@@ -1,3 +1,4 @@
+import { canUseAirObservation, isCurrentAirObservation, pmObservation } from './observationCoverage.js'
 // Science engine — research-backed health / medicine / economics / ecology /
 // atmospheric metrics derived from the same live data the Air Watch Score
 // uses. Every number carries a "receipt" (meta.formulas) so the UI formula
@@ -259,6 +260,7 @@ export function createScience({ db, CONFIG }) {
   }
 
   function compute() {
+    const now = Date.now()
     const pmRows = freshRows('air4thai', ['pm25'], localCutoff(FRESH_PM_HOURS))
     // PM2.5 AND PM10 from the same stations, for the measured size split.
     const sizeRows = freshRows('air4thai', ['pm25', 'pm10'], localCutoff(FRESH_PM_HOURS))
@@ -268,12 +270,17 @@ export function createScience({ db, CONFIG }) {
 
     // Worst fresh ground station per province (the /api/risk basis).
     const ground = new Map()
+    const currentGround = new Map()
     for (const row of pmRows) {
       if (!isThaiProvinceCode(row.province_code)) continue
-      const v = num(row.value)
-      if (v === null) continue
+      const observation = pmObservation(row, 'air4thai')
+      if (!observation || !canUseAirObservation(observation.observed_at, now)) continue
       const cur = ground.get(row.province_code)
-      if (cur === undefined || v > cur) ground.set(row.province_code, v)
+      if (!cur || observation.value > cur.value) ground.set(row.province_code, observation)
+      const fresh = currentGround.get(row.province_code)
+      if (isCurrentAirObservation(observation.observed_at, now) && (!fresh || observation.value > fresh.value)) {
+        currentGround.set(row.province_code, observation)
+      }
     }
 
     // THE MEASURED SIZE SPLIT, per province. PM2.5 and PM10 from the SAME
@@ -313,13 +320,10 @@ export function createScience({ db, CONFIG }) {
     for (const row of gistRows) {
       const code = String(row.station_key).replace(/^pv_/, '')
       if (!isThaiProvinceCode(code)) continue
-      const v = num(row.value)
-      if (v === null) continue
-      let g = gist.get(code)
-      if (!g) gist.set(code, g = { pm25: null, avg24h: null, obs_time: row.obs_time })
-      if (row.metric === 'pm25') g.pm25 = v
-      else if (row.metric === 'pm25_avg24h') g.avg24h = v
-      if (row.obs_time > g.obs_time) g.obs_time = row.obs_time
+      if (!canUseAirObservation(row.obs_time, now)) continue
+      const g = gist.get(code) ?? {}
+      g[row.metric] = pmObservation(row, 'gistda')
+      gist.set(code, g)
     }
     const rhByProv = new Map()
     for (const row of rhRows) {
@@ -333,11 +337,15 @@ export function createScience({ db, CONFIG }) {
       const code = reg.province_code
       const population = PROVINCE_POP[code] ?? null
       const g = gist.get(code)
-      const pm25 = ground.get(code) ?? g?.pm25 ?? null
+      const reading = ground.get(code) ?? g?.pm25
+      const pm25 = reading?.value ?? null
+      const current = currentGround.get(code) ?? (
+        isCurrentAirObservation(g?.pm25?.observed_at, now) ? g.pm25 : null)
+      const average24h = g?.pm25_avg24h?.value ?? null
       // AQLI proxy: GISTDA's actual 24h average when available — life-
       // expectancy math is about sustained exposure, not the current spike —
       // else the current value. Labelled in the receipts.
-      const aqliProxy = g?.avg24h ?? pm25
+      const aqliProxy = average24h ?? pm25
       const cigs = pm25 !== null ? pm25 / S.cigUgPerDay : null
       const budget = playBudget(pm25, S)
       return {
@@ -346,8 +354,12 @@ export function createScience({ db, CONFIG }) {
         name_en: reg.province_en,
         population,
         pm25: r1(pm25),
-        pm25_source: ground.has(code) ? 'air4thai' : (g ? 'gistda' : null),
-        pm25_avg24h: r1(g?.avg24h ?? null),
+        pm25_source: reading?.source ?? null,
+        pm25_observed_at: reading?.observed_at ?? null,
+        pm25_averaging_hours: reading?.averaging_hours ?? null,
+        pm25_current: current,
+        pm25_average_24h: g?.pm25_avg24h ?? null,
+        pm25_avg24h: r1(average24h),
         band: pm25Band(pm25),
         cigs_per_day: r2(cigs),
         life_minutes_per_day: r1(cigs !== null ? cigs * S.minutesPerCig : null),
@@ -419,7 +431,16 @@ export function createScience({ db, CONFIG }) {
       }
     })() : null
 
+    const withCurrent = withPm.filter((p) => p.pm25_current)
+    const currentPop = withCurrent.reduce((sum, p) => sum + p.population, 0)
+    const nationalCurrent = currentPop ? {
+      value: r1(withCurrent.reduce((sum, p) => sum + p.pm25_current.value * p.population, 0) / currentPop),
+      observed_at: withCurrent.reduce((oldest, p) => p.pm25_current.observed_at < oldest
+        ? p.pm25_current.observed_at : oldest, withCurrent[0].pm25_current.observed_at),
+      source: 'aggregate', averaging_hours: null, provinces: withCurrent.length,
+    } : null
     const national = {
+      pm25_current: nationalCurrent,
       pm25: r1(natPm),
       particle: nationalParticle,
       population: THAILAND_POP,
@@ -577,12 +598,14 @@ export function createScience({ db, CONFIG }) {
     }
     let pm25 = explicitPm
     let source = 'param'
-    if (pm25 === null && provRow?.pm25 !== null && provRow?.pm25 !== undefined) {
-      pm25 = provRow.pm25
+    const localReading = provRow?.pm25_current
+    if (pm25 === null && isCurrentAirObservation(localReading?.observed_at)) {
+      pm25 = localReading.value
       source = 'province'
     }
-    if (pm25 === null && !code) {
-      pm25 = snap.national.pm25
+    const nationalReading = snap.national.pm25_current
+    if (pm25 === null && !code && isCurrentAirObservation(nationalReading?.observed_at)) {
+      pm25 = nationalReading.value
       source = 'national'
     }
     if (pm25 === null) source = code ? 'province-unavailable' : 'unavailable'

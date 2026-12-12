@@ -9,6 +9,7 @@ import { runInNewContext } from 'node:vm'
 // line. This pins the replacement: the number is the measured PM2.5, the word
 // is its Thai AQI 2023 level, and the province is the ranking's first row.
 import { headlineReading, LEVEL_BAND } from '../public/js/headline.js'
+import { currentPmReading, displayPmReading, pmReadingLabel } from '../public/js/pm25Reading.js'
 import { readFileSync } from 'node:fs'
 
 let pass = 0, fail = 0
@@ -53,26 +54,37 @@ check('Thai and English header and story wording describe a watch line', [header
 
 const mainSource = readTickerSource(new URL('../public/js/main.js', import.meta.url), 'utf8')
 const tickerBody = mainSource.slice(mainSource.indexOf('function renderTicker('), mainSource.indexOf('// About overlay'))
-const current = Date.now()
+const current = Date.parse('2026-12-12T17:02:00Z')
+const fresh = { pm25: 81, pm25_observed_at: '2026-12-12T05:00:00Z',
+  pm25_current: { value: 27, observed_at: '2026-12-12T16:40:00Z', source: 'gistda', averaging_hours: 1 } }
+check('current selection pairs its value with its own time and provenance',
+  displayPmReading(fresh, current)?.value === 27 && displayPmReading(fresh, current)?.source === 'gistda')
+check('an expired cache loses current status and retains a last reported value',
+  !currentPmReading(fresh, current + 90 * 60_000) && displayPmReading(fresh, current + 90 * 60_000)?.value === 81)
+check('old API responses show a value with unknown age', displayPmReading({ pm25: 40 }, current)?.current === false)
 for (const lang of ['th', 'en']) {
   const shown = []
-  const event = (rule, age, key) => ({
-    rule, ts: new Date(current - age).toISOString(), message_th: key + '-th', message_en: key + '-en',
+  const event = (rule, age, key, severity = 2) => ({
+    rule, severity, ts: new Date(current - age).toISOString(), message_th: key + '-th', message_en: key + '-en',
   })
   const snap = { alerts: [
+    ...Array.from({ length: 7 }, (_, i) => event('pm25_spike_suppressed', 5_000, 'suppressed' + i, 0)),
+    event('pm25_forecast', 4 * 60_000, 'yesterday'),
     event('pm25_all_clear', 60_000, 'legacy-clear'),
     event('pm25_level', 25 * 3600_000, 'old'),
     event('pm25_level', -10 * 60_000, 'future'),
     event('pm25_forecast', 60_000, 'new'),
+    event('washout_rain', 60_000, 'rain', 1),
   ] }
   runInNewContext(tickerBody + '\nrenderTicker(snap)', {
-    snap, store: { lang }, document: {
+    snap, store: { lang }, Date: class extends Date { static now() { return current } },
+    currentPmReading, pmReadingLabel, document: {
       getElementById: () => ({ replaceChildren: (...nodes) => shown.push(...nodes.map(n => n.textContent)) }),
       createElement: () => ({}),
     },
   })
   check(`ticker ${lang} keeps the recent warning and leaves old, future and improvement events in the ledger`,
-    shown.length === 1 && shown[0].includes(`new-${lang}`) && snap.alerts.length === 4)
+    shown.length === 2 && shown[0].includes(`new-${lang}`) && shown[1].includes(`rain-${lang}`) && snap.alerts.length === 13)
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

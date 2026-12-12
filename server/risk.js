@@ -17,6 +17,7 @@ import { nationalVerdict, provinceVerdict } from './verdict.js'
 import { isThaiProvinceCode, allProvinces } from './provinces.js'
 import { readTwinFlood, floodByCode } from './sources/twin-flood.js'
 import { pickWindDir } from './wind.js'
+import { canUseAirObservation, isCurrentAirObservation, pmObservation } from './observationCoverage.js'
 
 const FRESH_PM_HOURS = 6
 const FRESH_FC_HOURS = 13
@@ -171,6 +172,7 @@ export function createRisk(db, washout) {
   }
 
   function compute() {
+    const now = Date.now()
     const air = freshRows('air4thai',
       ['pm25', 'pm10', 'o3', 'no2', 'so2', 'co', 'aqi'], localCutoff(FRESH_PM_HOURS))
     const fc = freshRows('openmeteo_aq', ['pm25_fc_24h', 'pm25_fc_48h', 'pm25_fc_72h', 'dust_fc_24h'], localCutoff(FRESH_FC_HOURS))
@@ -199,6 +201,8 @@ export function createRisk(db, washout) {
           region_th: row.region_th, region_en: row.region_en,
           lat: null, lng: null,
           pm25: null, pm25_station_th: null, pm25_station_en: null,
+          pm25_observed_at: null, pm25_averaging_hours: null,
+          pm25_average_24h: null, pm25_current: null,
           aqi: null, pollutant_worst: null,
           pm25_comp: 0, pollutants_comp: 0, forecast_comp: 0,
           stations_unhealthy: 0, stations_very_unhealthy: 0,
@@ -238,19 +242,24 @@ export function createRisk(db, washout) {
       const p = prov(row)
       if (!p) continue
       if (row.metric === 'pm25') {
+        const observation = pmObservation(row, 'air4thai')
+        if (!observation || !canUseAirObservation(observation.observed_at, now)) continue
+        const current = isCurrentAirObservation(observation.observed_at, now)
+        if (current && (!p.pm25_current || row.value > p.pm25_current.value)) p.pm25_current = observation
         p.aq_stations += 1
         pmByStation.set(row.station_key, row)
         const s = pm25Score(row.value)
         if (s > p.pm25_comp) p.pm25_comp = s
         if (p.pm25 === null || row.value > p.pm25) {
           p.pm25 = row.value
+          p.pm25_observed_at = observation.observed_at
           p.pm25_station_th = row.name_th
           p.pm25_station_en = row.name_en
         }
-        if (row.value >= CONFIG.thresholds.pm25VeryUnhealthy) {
+        if (current && row.value >= CONFIG.thresholds.pm25VeryUnhealthy) {
           p.stations_very_unhealthy += 1
           p.top_stations.push({ th: row.name_th, en: row.name_en, pm25: row.value })
-        } else if (row.value >= CONFIG.thresholds.pm25Unhealthy) {
+        } else if (current && row.value >= CONFIG.thresholds.pm25Unhealthy) {
           p.stations_unhealthy += 1
           p.top_stations.push({ th: row.name_th, en: row.name_en, pm25: row.value })
         }
@@ -276,21 +285,29 @@ export function createRisk(db, washout) {
     // ground station exists. Ground data always wins.
     const satByCode = new Map()
     for (const row of sat) {
-      const v = row.value
-      if (!(v >= 0)) continue
-      const cur = satByCode.get(row.province_code) ?? {}
-      satByCode.set(row.province_code, { ...cur, [row.metric]: v, row })
+      if (!(row.value >= 0) || !canUseAirObservation(row.obs_time, now)) continue
+      const group = satByCode.get(row.province_code) ?? {}
+      group[row.metric] = { row, reading: pmObservation(row, 'gistda') }
+      satByCode.set(row.province_code, group)
     }
-    for (const [code, g] of satByCode) {
-      const v = g.pm25 ?? g.pm25_avg24h
-      if (v === undefined) continue
-      const p = prov(g.row)
-      if (!p || p.pm25 !== null) continue
-      p.pm25 = Math.round(v * 10) / 10
-      p.pm25_comp = pm25Score(v)
+    for (const group of satByCode.values()) {
+      const hourly = group.pm25?.reading
+      const average = group.pm25_avg24h?.reading
+      const p = prov((group.pm25 ?? group.pm25_avg24h).row)
+      if (!p) continue
+      p.pm25_average_24h = average ?? null
+      if (hourly && !p.pm25_current && isCurrentAirObservation(hourly.observed_at, now)) p.pm25_current = hourly
+      if (p.pm25 !== null) continue
+      // The watch calculation can consider the average. The reported PM
+      // column and current readings retain their own measurement periods.
+      if (hourly || average) p.pm25_comp = pm25Score((hourly ?? average).value)
+      if (!hourly) continue
+      p.pm25 = Math.round(hourly.value * 10) / 10
+      p.pm25_observed_at = hourly.observed_at
+      p.pm25_averaging_hours = hourly.averaging_hours
       p.pm25_source = 'gistda_satellite'
-      p.pm25_station_th = 'ค่าประมาณจากดาวเทียม GISTDA (ไม่มีสถานีภาคพื้นรายงาน)'
-      p.pm25_station_en = 'GISTDA satellite estimate (no ground station reporting)'
+      p.pm25_station_th = 'ค่าประมาณ GISTDA จากดาวเทียมและสถานีภาคพื้น'
+      p.pm25_station_en = 'GISTDA satellite and ground fusion estimate'
     }
     for (const p of provinces.values()) {
       if (p.pm25 !== null && !p.pm25_source) p.pm25_source = 'air4thai'
@@ -429,6 +446,8 @@ export function createRisk(db, washout) {
     const worstPm25 = list.reduce((acc, p) =>
       (p.pm25 !== null && (acc === null || p.pm25 > acc.pm25)) ? p : acc, null)
 
+    const worstCurrent = list.filter((p) => p.pm25_current).sort((a, b) => b.pm25_current.value - a.pm25_current.value)[0]
+
     const bandCounts = { normal: 0, watch: 0, elevated: 0, high: 0 }
     for (const p of list) bandCounts[p.band] += 1
     const nationalBand = list.some((p) => p.band === 'high') ? 'high'
@@ -441,9 +460,9 @@ export function createRisk(db, washout) {
     // (normalcy bias). Frontend swaps it to "LOW — STAY INFORMED" so a clean
     // morning doesn't read as "season over" while a third of the country is
     // already above the moderate line.
-    const provincesWithPm = list.filter((p) => p.pm25 !== null)
+    const provincesWithPm = list.filter((p) => p.pm25_current)
     const dustyProvinceCount = provincesWithPm
-      .filter((p) => p.pm25 >= CONFIG.thresholds.pm25Moderate).length
+      .filter((p) => p.pm25_current.value >= CONFIG.thresholds.pm25Moderate).length
     const dustLoadPct = provincesWithPm.length > 0
       ? Math.round((dustyProvinceCount / provincesWithPm.length) * 100)
       : 0
@@ -465,7 +484,12 @@ export function createRisk(db, washout) {
         bandCounts,
         worstPm25: worstPm25 && {
           province_th: worstPm25.province_th, province_en: worstPm25.province_en, ug: worstPm25.pm25,
+          observed_at: worstPm25.pm25_observed_at, source: worstPm25.pm25_source,
         },
+        worstCurrentPm25: worstCurrent ? {
+          province_th: worstCurrent.province_th, province_en: worstCurrent.province_en,
+          ...worstCurrent.pm25_current, ug: worstCurrent.pm25_current.value,
+        } : null,
         dustLoadPct,                     // 0–100, % provinces ≥ 25 µg/m³
         dustyProvinceCount,
         dustSampledCount: provincesWithPm.length,

@@ -1,3 +1,4 @@
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.141'
 import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.141'
 // Citizen-mode panel — what ordinary people need to see in 30 seconds.
 // Surfaces the four questions that matter during a dust episode:
@@ -360,6 +361,9 @@ function renderForProvince(province) {
   const band = live?.band ?? province.band ?? 'normal'
   const score = live?.score ?? province.score ?? 0
   const verb = BAND[band] ?? BAND.normal
+  const measurement = displayPmReading(live)
+  const measurementLabel = pmReadingLabel(measurement)
+  const expiredCard = !!live?.pm25_current && !measurement?.current
 
   const head = el('div', { class: 'citizen-head' },
     // The class is NOT `citizen-pin`: that name belongs to the 24×24 round
@@ -378,12 +382,12 @@ function renderForProvince(province) {
         onclick: () => showPicker() }, '✎'),
     ),
     el('div', { class: `citizen-band b-${band}` },
-      el('div', { class: 'citizen-band-verb' }, tr(verb.th, verb.en)),
+      el('div', { class: 'citizen-band-verb' }, measurement?.current ? tr(verb.th, verb.en) : tr('ตรวจค่าฝุ่นในพื้นที่', 'Check local PM2.5')),
       // The measured PM2.5 is the number a resident can check and act on, and
       // the same quantity the top bar shows; the Watch score moves to the
       // tooltip (2026-11-18 — the card said "7/100" with no PM2.5 at all).
-      el('div', { class: 'citizen-band-score', title: pmTitle({ pm25: live?.pm25, score }) },
-        Number.isFinite(live?.pm25) ? `PM2.5 ${Math.round(live.pm25)} µg/m³` : `${score}/100`),
+      el('div', { class: 'citizen-band-score', title: pmTitle({ pm25: measurement?.value, score }) },
+        measurement ? `PM2.5 ${fmtNum(measurement.value, 1)} µg/m³ · ${measurementLabel}` : measurementLabel),
     ),
   )
 
@@ -394,7 +398,7 @@ function renderForProvince(province) {
   // and search.js all show were discarded here — on the one screen a
   // resident actually reads (audit 2026-09-16). Render exactly what the
   // server decided; nothing is re-derived.
-  const card = live?.card ?? null
+  const card = expiredCard ? null : (live?.card ?? null)
   const why = card && (card.reasons?.length || card.action_th) ? el('div', { class: `citizen-why b-${band}` },
     el('div', { class: 'citizen-section-head' },
       el('span', { 'aria-hidden': 'true' }, '🤔 '),

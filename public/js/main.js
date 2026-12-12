@@ -1,3 +1,4 @@
+import { currentPmReading, pmReadingLabel } from './pm25Reading.js?v=2.4.141'
 import { moveMap } from './mapView.js?v=2.4.141'
 import { containDialog } from './dialogFocus.js?v=2.4.141'
 import { readPreference, writePreference } from './preferences.js?v=2.4.141'
@@ -364,26 +365,31 @@ function renderTicker(snap) {
   // The Alerts pane retains the ledger. The live strip only shows recent
   // warnings and never turns a station's improvement into outdoor advice.
   const now = Date.now()
+  const bangkokDay = (at) => new Date(at + 7 * 3_600_000).toISOString().slice(0, 10)
   const recentWarnings = (snap.alerts ?? []).filter(a => {
-    const age = now - Date.parse(a.ts)
-    return a.rule !== 'pm25_all_clear' && age >= -5 * 60_000 && age <= 24 * 3600_000
+    const at = Date.parse(a.ts)
+    const age = now - at
+    return a.severity > 0 && a.rule !== 'pm25_spike_suppressed' && a.rule !== 'pm25_all_clear' &&
+      age >= -5 * 60_000 && age <= 24 * 3600_000 &&
+      (a.rule !== 'pm25_forecast' || bangkokDay(at) === bangkokDay(now))
   })
   for (const a of recentWarnings.slice(0, 6)) {
     bits.push(`⚠ ${lang === 'th' ? a.message_th : (a.message_en ?? a.message_th)}`)
   }
-  const worst = snap.risk?.national?.worstPm25
-  if (worst && Number.isFinite(worst.ug)) {
+  const worst = snap.risk?.national?.worstCurrentPm25
+  const reading = currentPmReading({ pm25_current: worst }, now)
+  if (reading) {
     const wName = lang === 'th' ? (worst.province_th ?? worst.province_en ?? '—')
       : (worst.province_en ?? worst.province_th ?? '—')
+    const evidence = pmReadingLabel(reading, now)
     bits.push(lang === 'th'
-      ? `PM2.5 สูงสุด ${wName} ${Math.round(worst.ug)} มคก./ลบ.ม.`
-      : `worst PM2.5 ${wName} ${Math.round(worst.ug)} µg/m³`)
+      ? `PM2.5 สูงสุด ${wName} ${reading.value.toFixed(1)} มคก./ลบ.ม. · ${evidence}`
+      : `Highest PM2.5 ${wName} ${reading.value.toFixed(1)} µg/m³ · ${evidence}`)
   }
   for (const p of (snap.risk?.provinces ?? []).filter((p) => p.band !== 'normal').slice(0, 8)) {
     const name = lang === 'th' ? (p.province_th ?? p.province_en ?? '—')
       : (p.province_en ?? p.province_th ?? '—')
-    const pm = Number.isFinite(p.pm25) ? ` PM2.5 ${Math.round(p.pm25)}` : ''
-    bits.push(`${name}${pm} · ${p.score}/100`)
+    bits.push(lang === 'th' ? `${name} · คะแนนเฝ้าระวัง ${p.score}/100` : `${name} · watch score ${p.score}/100`)
   }
   for (const n of (snap.news ?? []).slice(0, 5)) {
     const title = lang === 'th' ? (n.title ?? '') : (n.title_en ?? n.title ?? '')

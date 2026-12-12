@@ -1,3 +1,4 @@
+import { currentPmReading, displayPmReading, pmReadingLabel } from './pm25Reading.js?v=2.4.141'
 import { readPreference, writePreference } from './preferences.js?v=2.4.141'
 // ────────────────────────────────────────────────────────────────────────────
 // AIR STORY — the new front door. A scroll narrative about TODAY's air for
@@ -75,8 +76,7 @@ function row() {
 }
 
 function currentPm25() {
-  const v = row()?.pm25
-  return Number.isFinite(v) ? v : null
+  return currentPmReading(row())?.value ?? null
 }
 
 function currentLevel() {
@@ -129,8 +129,8 @@ function countUp(node, target, format, dur = 1400) {
 function renderHero() {
   const pm = currentPm25()
   const level = currentLevel()
-  const r = row() ?? {}
-  const cigs = r.cigs_per_day ?? (pm != null ? pm / 22 : null)
+  const reading = displayPmReading(row())
+  const cigs = pm == null ? null : pm / 22
 
   // Breathing tint follows the live band.
   const tint = BREATH_VAR[level] ?? 'var(--ink-mid)'
@@ -141,14 +141,13 @@ function renderHero() {
   setHtml($('#cig-num'), cigs == null
     ? '—'
     : `${fmtNum(cigs, 1)} <span class="unit">${tr('มวน', 'cigarettes')}</span>`)
-  setText($('#hero-pm'), pm == null ? '—' : `${fmtNum(pm, 0)} µg/m³`)
+  setText($('#hero-pm'), reading ? `${fmtNum(reading.value, 1)} µg/m³` : '—')
 
   const chip = $('#bandchip')
   if (chip) {
     chip.style.setProperty('--breath', tint)
-    setText(chip.querySelector('.txt'), tr(
-      `ตอนนี้อากาศ: ${bandLabel(level)} · PM2.5 ${pm == null ? '—' : fmtNum(pm, 0)} µg/m³`,
-      `Right now: ${bandLabel(level)} · PM2.5 ${pm == null ? '—' : fmtNum(pm, 0)} µg/m³`))
+    setText(chip.querySelector('.txt'), pm == null
+      ? bandLabel(null) : `${bandLabel(level)} · PM2.5 ${fmtNum(pm, 1)} µg/m³`)
   }
 
   renderVerdict(pm)
@@ -178,10 +177,7 @@ function renderVerdict(pm) {
     box.dataset.state = 'unknown'
     setHtml(box, `
       <div class="v-head">${tr('ยังบอกไม่ได้ — ยังไม่มีค่าฝุ่นสด', 'Not answering yet — no live reading')}</div>
-      <div class="v-body">${tr(
-        'เราไม่เดาค่าฝุ่นให้คุณ ถ้าสถานีใกล้ที่สุดยังไม่ส่งค่ามา คำตอบนี้จะขึ้นเองทันทีที่มีข้อมูล',
-        'We will not invent a number for you. The moment the nearest station reports, this line answers on its own.'
-      )}</div>`)
+      <div class="v-body">${escapeHtml(pmReadingLabel(displayPmReading(row())))}</div>`)
     return
   }
 
@@ -207,17 +203,7 @@ function renderVerdict(pm) {
 
 /** "as of 14:07 · 3 min ago" — a number nobody should trust without a clock. */
 function freshnessLine() {
-  const ts = Date.parse(science?.generated_at ?? '')
-  if (!Number.isFinite(ts)) return ''
-  const mins = Math.max(0, Math.round((Date.now() - ts) / 60000))
-  const clock = new Date(ts).toLocaleTimeString(store.lang === 'th' ? 'th-TH' : 'en-GB',
-    { hour: '2-digit', minute: '2-digit' })
-  // "updated 0 min ago" is true and reads like a bug. Under a minute is
-  // "just now" in both languages.
-  const ago = mins < 1
-    ? tr('อัปเดตเมื่อสักครู่', 'updated just now')
-    : (store.lang === 'th' ? `อัปเดต ${mins} นาทีที่แล้ว` : `updated ${mins} min ago`)
-  return `<div class="v-meta">${tr('ข้อมูล ณ', 'as of')} ${clock} · ${ago}</div>`
+  return `<div class="v-meta">${escapeHtml(pmReadingLabel(currentPmReading(row())))}</div>`
 }
 
 // ── Alert strip (under the hero) ─────────────────────────────────────────
@@ -229,7 +215,10 @@ async function renderAlertStrip() {
   const msg = $('#alert-strip-msg')
   if (!strip || !msg) return
 
-  const provinces = (science?.provinces ?? []).filter((p) => Number.isFinite(p.pm25))
+  const provinces = (science?.provinces ?? []).flatMap((p) => {
+    const reading = currentPmReading(p)
+    return reading ? [{ ...p, pm25: reading.value }] : []
+  })
   const over = provinces.filter((p) => p.pm25 > 37.5).sort((a, b) => b.pm25 - a.pm25)
   const red = over.filter((p) => p.pm25 > 75)
   const here = province ? currentPm25() : null
@@ -309,7 +298,7 @@ async function renderPersonal() {
 
   let d = null
   try {
-    if (offline) {
+    if (offline || currentPm25() == null) {
       d = fallbackPersonal()
     } else {
       const q = new URLSearchParams({ profile: persona, outdoorMin: '60', activity: 'moderate' })

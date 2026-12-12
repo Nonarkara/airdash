@@ -39,3 +39,17 @@ export function summarizePmCoverage(rows, now = Date.now()) {
 export function pmObservationCoverage(db, now = Date.now()) {
   return summarizePmCoverage(db.all("SELECT source,value,obs_time FROM latest WHERE metric='pm25'"), now)
 }
+
+/** Keep the value and the timestamp from the selected row together. */
+export function pmObservation(row, source) {
+  const at = parseAirObservationTime(row?.obs_time)
+  return Number.isFinite(at) && Number.isFinite(row?.value)
+    ? { value: row.value, observed_at: new Date(at).toISOString(), source,
+        averaging_hours: row.metric === 'pm25_avg24h' ? 24 : source === 'gistda' ? 1 : null }
+    : null
+}
+
+export function canUseAirObservation(raw, now = Date.now()) {
+  const at = parseAirObservationTime(raw)
+  return Number.isFinite(at) && at <= now + AIR_FUTURE_SLACK_MS
+}

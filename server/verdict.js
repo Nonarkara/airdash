@@ -1,3 +1,4 @@
+import { isCurrentAirObservation } from './observationCoverage.js'
 // The "so what" layer — plain-language verdicts for people who don't read
 // dashboards. Every rule here is a deliberate, auditable threshold over data
 // the system already computes (same ethos as the watch score: heuristic
@@ -91,11 +92,17 @@ const DISCLAIMER = {
  * check: a station just over the province line still poisons your lungs).
  * Pure and cheap — called per place-card request.
  */
+function currentProvincePm(p, now) {
+  if (!p || !Object.hasOwn(p, 'pm25_current')) return p?.pm25 ?? null
+  return isCurrentAirObservation(p.pm25_current?.observed_at, now) ? p.pm25_current.value : null
+}
+
 export function provinceVerdict(p, sat = null, near = null) {
   const reasons = []
   const R = (th, en) => reasons.push({ th, en })
 
-  const pm25 = p?.pm25 ?? null
+  const now = Date.now()
+  const pm25 = currentProvincePm(p, now)
   const fc48 = Math.max(p?.pm25_fc_24h ?? 0, p?.pm25_fc_48h ?? 0) || null
   const stagnant = (p?.stagnation_comp ?? 0) >= 60
 
@@ -105,18 +112,9 @@ export function provinceVerdict(p, sat = null, near = null) {
   // its OWN province aggregate (p) looks calm. Health rule: over-warning is
   // acceptable, under-warning is not. Only escalate on a reading fresh enough
   // to still describe reality.
-  const NEAR_FRESH_MS = 6 * 3600_000
   const nearAir = Array.isArray(near) ? near : []
-  const now = Date.now()
-  const freshNear = nearAir.filter((s) => {
-    if (!s || !Number.isFinite(s.pm25) || !Number.isFinite(s.lat)) return false
-    const ts = s.obs_time
-    if (typeof ts !== 'string' || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(ts)) return false
-    // 5 minutes of clock skew is tolerable. SQLite offset-free stamps are ICT.
-    const offset = /(?:Z|[+-]\d{2}:\d{2})$/i.test(ts) ? '' : '+07:00'
-    const age = now - Date.parse(ts.replace(' ', 'T') + offset)
-    return age >= -300000 && age < NEAR_FRESH_MS
-  })
+  const freshNear = nearAir.filter((s) => Number.isFinite(s?.pm25) && Number.isFinite(s?.lat) &&
+    isCurrentAirObservation(s.obs_time, now))
   const nearestVeryBad = freshNear.find((s) => s.pm25 >= PM_VERY_UNHEALTHY)
   const nearestBad = freshNear.find((s) => s.pm25 >= PM_UNHEALTHY)
   const hasCurrentAir = Number.isFinite(pm25) || freshNear.length > 0
@@ -295,11 +293,20 @@ export function nationalVerdict(risk) {
 
   // A normal score with no observed PM2.5 is absence of evidence, not
   // evidence of clean air. Keep the existing level vocabulary for clients.
-  if (!risk.provinces.some((p) => Number.isFinite(p.pm25)) && n.band === 'normal') return {
-    level: 'watch', data_available: false,
-    th: 'ยังไม่มีค่าฝุ่นปัจจุบัน — ตรวจสอบสถานีวัดในพื้นที่',
-    en: 'Current air quality unavailable — check local monitors',
-    reasons: [{ th: 'ไม่มีค่าฝุ่นปัจจุบันที่ยืนยันได้', en: 'No current PM2.5 reading is available' }],
+  const now = Date.now()
+  const current = risk.provinces.map((p) => currentProvincePm(p, now)).filter(Number.isFinite)
+  const hasCurrent = current.length > 0
+  const legacy = !risk.provinces.some((p) => Object.hasOwn(p, 'pm25_current'))
+  const worst = hasCurrent ? Math.max(...current) : null
+  const supportedHigh = legacy || worst >= PM_VERY_UNHEALTHY
+  const supportedElevated = legacy || worst >= PM_UNHEALTHY
+  if (!hasCurrent || (n.band === 'high' && !supportedHigh) || (n.band === 'elevated' && !supportedElevated)) return {
+    level: 'watch', data_available: hasCurrent,
+    th: hasCurrent ? 'คะแนนเฝ้าระวังสูง — ตรวจค่าฝุ่นในพื้นที่' : 'ยังไม่มีค่าฝุ่นปัจจุบัน — ตรวจสอบสถานีวัดในพื้นที่',
+    en: hasCurrent ? 'High watch score — check local PM2.5' : 'Current air quality unavailable — check local monitors',
+    reasons: hasCurrent
+      ? [{ th: 'คะแนนรวมหลายปัจจัย', en: 'The watch score combines several signals' }]
+      : [{ th: 'ไม่มีค่าฝุ่นปัจจุบันที่ยืนยันได้', en: 'No current PM2.5 reading is available' }],
     action_th: ACTIONS.watch.th, action_en: ACTIONS.watch.en,
     checklist: NATIONAL_CHECKLIST.watch, window: null,
     disclaimer_th: DISCLAIMER.th, disclaimer_en: DISCLAIMER.en,

@@ -1,3 +1,4 @@
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.141'
 // Left rail: live province ranking — worst air first.
 // Sort mode: Worst air (default, by PM2.5) | Effective Harm (Watch × Social Load).
 import { on, store } from '../state.js?v=2.4.141'
@@ -169,7 +170,10 @@ function nationalActionCard(nv) {
 /** Worst-PM2.5 first; provinces with no reading sink to the bottom. */
 function sortWorstAir(list) {
   return [...list].sort((a, b) => {
-    const pa = a.pm25, pb = b.pm25
+    const left = displayPmReading(a), right = displayPmReading(b)
+    const freshness = Number(!!right?.current) - Number(!!left?.current)
+    if (freshness) return freshness
+    const pa = left?.current ? left.value : null, pb = right?.current ? right.value : null
     const aNull = pa === null || pa === undefined
     const bNull = pb === null || pb === undefined
     if (aNull !== bNull) return aNull ? 1 : -1
@@ -204,10 +208,14 @@ function render(snap) {
     const useHarm = rankMode === 'harm' && harm
     const useWorst = !useHarm
 
-    const primary = rankMode === 'harm' ? harm?.score : p.pm25
-    const badgeBand = !Number.isFinite(primary) ? 'unknown' : (useHarm ? harm.band : pmBand(p.pm25))
+    const measurement = displayPmReading(p)
+    const measurementLabel = pmReadingLabel(measurement)
+    const displayedPm = measurement?.value
+    const primary = rankMode === 'harm' ? harm?.score : measurement?.current ? displayedPm : null
+    const badgeBand = !Number.isFinite(primary) ? 'unknown' : (useHarm ? harm.band : measurement?.current ? pmBand(displayedPm) : 'unknown')
 
-    const stats = []
+    const stats = measurement ? [el('div', { class: 'line' },
+      `PM2.5 ${fmtNum(displayedPm, 1)} µg/m³ · ${measurementLabel}`)] : []
     if (Number.isFinite(p.delta) && Math.abs(p.delta) >= TREND_THRESHOLD) {
       stats.push(el('div', { class: 'line' }, tr('แนวโน้มคะแนนเฝ้าระวัง ', 'Watch-score trend '), trendArrow(p.delta)))
     }
@@ -216,12 +224,12 @@ function render(snap) {
         tr('เฝ้าระวัง ', 'Watch '),
         el('b', {}, String(p.score))))
     }
-    if (useHarm && p.pm25 !== null && p.pm25 !== undefined) {
+    if (useHarm && measurement) {
       stats.push(el('div', { class: 'line' },
         tr('ฝุ่น ', 'PM2.5 '),
-        el('b', { class: p.pm25 >= 75 ? 'hot' : '' }, fmtNum(p.pm25, 0)), ' µg/m³',
+        el('b', { class: displayedPm >= 75 ? 'hot' : '' }, fmtNum(displayedPm, 1)), ' µg/m³',
         // No ground sensor reporting: the value is GISTDA's satellite estimate.
-        p.pm25_source === 'gistda_satellite'
+        /gistda/.test(measurement.source ?? '')
           ? el('span', { class: 'src', title: tr('ค่าประมาณจากดาวเทียม GISTDA — ไม่มีสถานีภาคพื้นรายงาน', 'GISTDA satellite estimate — no ground station reporting') }, ' 🛰')
           : ''))
     }
@@ -245,7 +253,7 @@ function render(snap) {
     }
     const causeEl = causeChip(p.cause)
     if (causeEl) stats.push(el('div', { class: 'line' }, causeEl))
-    const cardExpand = p.card ?? {}
+    const cardExpand = p.pm25_current && !measurement?.current ? {} : (p.card ?? {})
     const expand = el('div', { class: 'rank-expand', hidden: true, id: `rank-details-${p.province_code}` })
     if (cardExpand) {
       if (useHarm && (harm.action_th || harm.action_en)) {
@@ -278,8 +286,8 @@ function render(snap) {
       }, tr('ดูสถานี/กราฟ →', 'See stations/chart →')))
     }
 
-    const lvl = pm25Level(p.pm25)
-    const bandLabel = !Number.isFinite(primary) ? tr('ไม่มีข้อมูล', 'No data') : (useWorst && lvl
+    const lvl = pm25Level(displayedPm)
+    const bandLabel = !Number.isFinite(primary) ? tr('ไม่มีข้อมูลปัจจุบัน', 'No current data') : (useWorst && lvl
       ? (LEVEL_NAME[lvl]?.[store.lang] ?? badgeBand)
       : (BAND[badgeBand]?.[store.lang] ?? badgeBand))
 
@@ -290,7 +298,7 @@ function render(snap) {
     const summary = el('button', {
       class: 'rank-summary', type: 'button',
       'aria-expanded': 'false', 'aria-controls': expand.id,
-      'aria-label': `${i + 1}. ${name} · ${bandLabel} · ${rankMode === 'harm' ? tr('ภาระจริง', 'Effective harm') : 'PM2.5'} ${number(primary)} · ${tr('เฝ้าระวัง', 'Watch')} ${number(p.score)} · ${tr('สังคม', 'Social')} ${number(harm?.social_load)} · ${tr('ดัชนีวิจัย ไม่ใช่ดัชนีคลินิก', 'Research index, not clinical')} ${number(p.danger?.score)}`,
+      'aria-label': `${i + 1}. ${name} · ${bandLabel} · ${rankMode === 'harm' ? tr('ภาระจริง', 'Effective harm') : 'PM2.5'} ${number(primary)}${useWorst ? ' · ' + measurementLabel : ''} · ${tr('เฝ้าระวัง', 'Watch')} ${number(p.score)} · ${tr('สังคม', 'Social')} ${number(harm?.social_load)} · ${tr('ดัชนีวิจัย ไม่ใช่ดัชนีคลินิก', 'Research index, not clinical')} ${number(p.danger?.score)}`,
       onclick: () => {
         flyToProvince(p)
         const open = expand.hidden
@@ -308,7 +316,7 @@ function render(snap) {
     },
       el('span', { class: 'rank-place', title: `${name} · ${bandLabel}` },
         el('span', { class: 'rank-name' }, name)),
-      el('span', { class: 'rank-value rank-primary' }, number(primary)),
+      el('span', { class: 'rank-value rank-primary', title: useWorst ? measurementLabel : undefined }, number(primary)),
       el('span', { class: 'rank-value' }, number(p.score)),
       el('span', { class: 'rank-value' }, number(harm?.social_load)),
       el('span', { class: 'rank-value', title: tr('ดัชนีวิจัย ไม่ใช่ดัชนีคลินิก', 'Research screening index, not clinical') }, number(p.danger?.score)),

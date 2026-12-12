@@ -41,6 +41,7 @@ const PRECACHE_URLS = [
 
   '/js/feedAge.js?v=2.4.141',
   '/js/story.js?v=2.4.141',
+  '/js/pm25Reading.js?v=2.4.141',
   // The life-saving citizen panel additions (persona selector, action
   // timeline, mask guide, symptom checker, migrant phrases, time-of-day
   // forecast). Precache so the citizen panel works offline — the user

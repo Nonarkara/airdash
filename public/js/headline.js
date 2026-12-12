@@ -10,6 +10,7 @@
 // with its Thai AQI 2023 level name, so the top bar, the ranking and "severe
 // now" agree by construction. The composite stays one tap away (tooltip and
 // the province card), labelled as research.
+import { displayPmReading } from './pm25Reading.js?v=2.4.141'
 import { pm25Level, LEVEL_NAME } from './i18n.js?v=2.4.141'
 
 // Thai AQI level → the band classes the chip already knows how to colour.
@@ -18,20 +19,24 @@ export const LEVEL_BAND = { 1: 'normal', 2: 'normal', 3: 'watch', 4: 'elevated',
 /** Pure: the province the headline speaks for, and what it says.
  *  provinces: risk rows ({province_code, pm25, pm25_source, danger}); scopedCode: a focused province or null. */
 export function headlineReading(provinces, scopedCode = null) {
-  const rows = (provinces ?? []).filter((p) => Number.isFinite(p?.pm25))
-  const scoped = scopedCode ? rows.find((p) => p.province_code === scopedCode) : null
-  const worst = rows.reduce((w, p) => (!w || p.pm25 > w.pm25 || (p.pm25 === w.pm25 && (p.danger?.score ?? -1) > (w.danger?.score ?? -1)) ? p : w), null)
-  const p = scoped ?? worst
-  if (!p) return null
-  const level = pm25Level(p.pm25)
+  const now = Date.now()
+  const rows = (provinces ?? []).map((province) => ({ province, reading: displayPmReading(province, now) }))
+  const scoped = scopedCode ? rows.find(({ province }) => province.province_code === scopedCode) : null
+  const worst = rows.filter(({ reading }) => reading).sort((a, b) =>
+    Number(b.reading.current) - Number(a.reading.current) || b.reading.value - a.reading.value ||
+    (b.province.danger?.score ?? -1) - (a.province.danger?.score ?? -1))[0]
+  const picked = scoped ?? worst
+  if (!picked?.reading) return null
+  const { province, reading } = picked
+  const level = pm25Level(reading.value)
   return {
-    province: p,
+    province, reading,
     scoped: !!scoped,
-    pm25: p.pm25,
+    pm25: reading.value,
     level,
     band: LEVEL_BAND[level] ?? 'unknown',
     name: LEVEL_NAME[level] ?? null,
-    estimated: p.pm25_source !== 'air4thai',
-    aboveWatchLine: p.pm25 > 37.5,
+    estimated: /gistda/.test(reading.source ?? ''),
+    aboveWatchLine: reading.value > 37.5,
   }
 }

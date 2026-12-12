@@ -1,3 +1,4 @@
+import { currentPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.141'
 // Header: national status HERO (JMA-style 5-level verb) + Danger Score
 // chip + minimal toolbar (search / lang / mode / about / ask).
 //
@@ -147,7 +148,10 @@ function renderReliefLine(snap) {
 function renderStatus(snap) {
   if (!snap?.risk) return
   const n = snap.risk.national
-  const displayBand = n.effective_band ?? n.band
+  const hasCurrent = snap.risk.provinces?.some((p) => currentPmReading(p))
+  const verdictLevel = snap.risk.national_verdict?.level
+  const displayBand = !hasCurrent || (verdictLevel === 'watch' && ['high', 'elevated'].includes(n.band))
+    ? 'watch' : (n.effective_band ?? n.band)
   const band = NATIONAL_BAND[displayBand] ?? NATIONAL_BAND[n.band] ?? { th: '—', en: '—' }
 
   // National plate — the headline verb.
@@ -222,17 +226,18 @@ function renderStatus(snap) {
     const h = headlineReading(snap.risk.provinces, scopedCode)
     // The unit and "now" are one span so a phone can drop them and keep "PM2.5".
     const kindRest = document.querySelector('#danger-kind .kind-rest')
-    if (kindRest) kindRest.textContent = ` µg/m³ ${tr('ตอนนี้', 'now')}`
+    if (kindRest) kindRest.textContent = ' µg/m³'
     const scopeEl = document.getElementById('danger-scope')
     dangerEl.classList.remove('band-normal', 'band-watch', 'band-elevated', 'band-high', 'band-unknown')
     dangerProvince = h?.province ?? null
+    const evidence = h ? pmReadingLabel(h.reading) : ''
     if (h) {
       const p = h.province
       const placeName = tr(p.province_th, p.province_en)
       const level = h.name ? tr(h.name.th, h.name.en) : tr('ไม่มีข้อมูล', 'No data')
-      dangerEl.classList.add(`band-${h.band}`)
-      dangerNum.textContent = Math.round(h.pm25)
-      dangerBand.textContent = level.charAt(0).toUpperCase() + level.slice(1)
+      dangerEl.classList.add(`band-${h.reading.current ? h.band : 'unknown'}`)
+      dangerNum.textContent = h.pm25.toFixed(1).replace(/\.0$/, '')
+      dangerBand.textContent = h.reading.current ? level.charAt(0).toUpperCase() + level.slice(1) : tr('ค่าล่าสุด', 'Last reported')
       if (scopeEl) {
         // "Highest:" is its own span so a narrow header can drop it before it
         // drops the place or the level word (instrument-header.css).
@@ -249,9 +254,9 @@ function renderStatus(snap) {
         ? tr(`ดัชนีอันตรายเชิงวิจัย ${d.score}/100 (ไม่ใช่ดัชนีคลินิก: PM2.5 × ความร้อน × ความชื้น × เสียง − ฝน)`,
              `Research danger index ${d.score}/100 (not clinical: PM2.5 × heat × humidity × noise − rain)`)
         : ''
-      dangerEl.setAttribute('aria-label', `PM2.5 ${Math.round(h.pm25)} µg/m³ · ${level} · ${placeName} · ${line}`)
+      dangerEl.setAttribute('aria-label', `PM2.5 ${Math.round(h.pm25)} µg/m³ · ${level} · ${placeName} · ${evidence} · ${line}`)
       dangerEl.title = [`PM2.5 ${h.pm25.toFixed(1)} µg/m³ · ${level} (${tr('ช่วงคัดกรองอ้างอิง AQI ไทย', 'screening band based on Thai AQI')}) · ${placeName}`,
-        line, research, tr('แตะเพื่อเปิดจังหวัดนี้', 'tap to open this province')].filter(Boolean).join('\n')
+        evidence, line, research, tr('แตะเพื่อเปิดจังหวัดนี้', 'tap to open this province')].filter(Boolean).join('\n')
     } else {
       dangerEl.classList.add('band-unknown')
       dangerNum.textContent = '–'
