@@ -202,7 +202,7 @@ export function createScheduler({ db, bus, alerts, sources }) {
     }
     const base = s.source.intervalMs
     const multiplier = Math.min(2 ** s.failures, MAX_BACKOFF_MULTIPLIER)
-    return jitter(base * (s.failures > 0 ? multiplier : 1))
+    return jitter(base * (s.failures > 0 ? multiplier : 1), s.source.jitterPct)
   }
 
   function schedule(name, delayMs) {

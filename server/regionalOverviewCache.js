@@ -2,7 +2,7 @@
 export const REGION_CACHE_KEY='regional_overview_v1'
 const FRESH_MS=5*60000
 const LAST_KNOWN_MS=20*60000
-export function createRegionalOverviewReader(db,build,clock=Date.now){
+export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>true){
  let pending=null,failedUntil=0
  function refresh(deferred=false){
   if(pending)return pending
@@ -21,7 +21,7 @@ export function createRegionalOverviewReader(db,build,clock=Date.now){
   try{
    const value=JSON.parse(db.kvGet(REGION_CACHE_KEY)??'null')
    const elapsed=clock()-Date.parse(value?.generated_at)
-   if(Number.isFinite(elapsed)&&elapsed>=0&&value?.regional_wind&&value?.fires&&Array.isArray(value?.observations)){cached=value;age=elapsed}
+   if(Number.isFinite(elapsed)&&elapsed>=0&&value?.regional_wind&&value?.fires&&Array.isArray(value?.observations)&&accept(value)){cached=value;age=elapsed}
   }catch{}
   if(cached&&age<FRESH_MS)return cached
   if(cached&&age<LAST_KNOWN_MS){

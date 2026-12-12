@@ -1,3 +1,6 @@
+import { AIR_OBSERVATION_WINDOW_MS, parseAirObservationTime } from './observationCoverage.js'
+import { isoTime } from './hazeEvidence.js'
+
 // Regional overview: direct official concentrations remain separate from
 // national indices and satellite context. No invented country-wide averages.
 export const COUNTRIES = [
@@ -43,7 +46,7 @@ export function singaporeRows(payload,now=Date.now()) {
     if(!Number.isFinite(value)||value<0||value>1500||!Number.isFinite(lat)||!Number.isFinite(lng)||lat<0.9||lat>1.6||lng<103.5||lng>104.2) return []
     const status=observationStatus(item.timestamp,now)
     if(status==='invalid') return []
-    return [{id:`SG:${region.name}`,country:'SG',name:region.name,lat,lng,pm25:value,unit:'µg/m³',observed_at:item.timestamp,updated_at:item.updatedTimestamp??null,averaging_period:'1 hour',source:'NEA / data.gov.sg',source_type:'government regional reading',status}]
+    return [{id:`SG:${region.name}`,country:'SG',name:region.name,lat,lng,pm25:value,unit:'µg/m³',observed_at:item.timestamp,updated_at:item.updatedTimestamp??null,averaging_period:'1 hour',averaging_hours:1,source_id:'nea_singapore',expires_at:isoTime(Date.parse(item.timestamp) + AIR_OBSERVATION_WINDOW_MS),source:'NEA / data.gov.sg',source_type:'government regional reading',status}]
   })
 }
 // One shared demand-driven request per 15 minutes; failures park for five
@@ -71,9 +74,10 @@ export function createSingaporeReader(fetcher=fetch,clock=Date.now) {
 export const readSingapore=createSingaporeReader()
 export function thailandRows(rows,now=Date.now()) {
   return rows.flatMap(r=>{
-    const time=/[zZ]|[+-]\d\d:\d\d$/.test(r.obs_time??'')?r.obs_time:`${r.obs_time?.replace(' ','T')}+07:00`
+    const at = parseAirObservationTime(r.obs_time)
+    const time = isoTime(at)
     const status=observationStatus(time,now)
     if(status==='invalid'||!Number.isFinite(r.pm25)||r.pm25<0||r.pm25>1500||!Number.isFinite(r.lat)||!Number.isFinite(r.lng))return []
-    return [{id:`TH:${r.station_key}`,country:'TH',name:r.name_en??r.name_th??r.station_key,lat:r.lat,lng:r.lng,pm25:r.pm25,unit:'µg/m³',observed_at:time,averaging_period:'source-reported; not retained',source:'PCD / Air4Thai',source_type:'government station',status}]
+    return [{id:`TH:${r.station_key}`,country:'TH',name:r.name_en??r.name_th??r.station_key,name_th:r.name_th??null,name_en:r.name_en??null,province_code:r.province_code??null,lat:r.lat,lng:r.lng,pm25:r.pm25,unit:'µg/m³',observed_at:time,averaging_period:'source-reported; not retained',averaging_hours:null,source_id:'air4thai',expires_at:isoTime(at + AIR_OBSERVATION_WINDOW_MS),source:'PCD / Air4Thai',source_type:'government station',status}]
   })
 }

@@ -1,6 +1,6 @@
-import { forecastValue } from '../forecastDate.js?v=2.4.145'
-import { currentPmReading, displayPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.145'
-import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.145'
+import { forecastValue } from '../forecastDate.js?v=2.4.146'
+import { currentPmReading, displayPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
+import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.146'
 // Citizen-mode panel — what ordinary people need to see in 30 seconds.
 // Surfaces the four questions that matter during a dust episode:
 //   1. Am I safe right now?          → JMA verb at the top
@@ -18,21 +18,21 @@ import { readPreference, writePreference, removePreference } from '../preference
 // guide, symptom checker, time-of-day forecast, and migrant worker
 // safety phrases). All of them are bilingual (TH + EN) and degrade
 // gracefully when the science/forecast API hasn't loaded yet.
-import { on, store, emit } from '../state.js?v=2.4.145'
-import { tr, BAND, pm25Level } from '../i18n.js?v=2.4.145'
-import { LEVEL_BAND } from '../headline.js?v=2.4.145'
-import { el, fmtNum, ago } from '../fmt.js?v=2.4.145'
-import { getJson } from '../cache.js?v=2.4.145'
-import { flyToProvince } from '../map.js?v=2.4.145'
-import { sharePlace, copyText, shareFeedback } from '../share.js?v=2.4.145'
-import { reliefEtaLine, worseBeforeBetterChip } from './patterns-ui.js?v=2.4.145'
+import { on, store, emit } from '../state.js?v=2.4.146'
+import { tr, BAND, pm25Level } from '../i18n.js?v=2.4.146'
+import { LEVEL_BAND } from '../headline.js?v=2.4.146'
+import { el, fmtNum, ago } from '../fmt.js?v=2.4.146'
+import { getJson } from '../cache.js?v=2.4.146'
+import { flyToProvince } from '../map.js?v=2.4.146'
+import { sharePlace, copyText, shareFeedback } from '../share.js?v=2.4.146'
+import { reliefEtaLine, worseBeforeBetterChip } from './patterns-ui.js?v=2.4.146'
 import {
   renderPersonaSection, renderActionTimeline, renderMaskGuide,
   renderSymptomChecker, renderMigrantPhrases, renderTimeOfDay,
   renderTomorrowOutlook, renderTellFamily, renderPetCare, renderNoiseTrends,
-} from './citizenLife.js?v=2.4.145'
-import { weatherStripHtml } from '../weatherStrip.js?v=2.4.145'
-import { windBadgeHtml, windCaveatText } from '../wind.js?v=2.4.145'
+} from './citizenLife.js?v=2.4.146'
+import { weatherStripHtml } from '../weatherStrip.js?v=2.4.146'
+import { windBadgeHtml, windCaveatText } from '../wind.js?v=2.4.146'
 
 const MY_PROVINCE_KEY = 'ad_my_province'
 
@@ -95,7 +95,7 @@ export function initCitizen() {
           tab?.click()
           // Also auto-fly the map to that province.
           if (match.lat != null && match.lng != null) {
-            import('../map.js?v=2.4.145').then(({ flyToProvince }) => flyToProvince(match)).catch(() => {})
+            import('../map.js?v=2.4.146').then(({ flyToProvince }) => flyToProvince(match)).catch(() => {})
           }
         } catch {}
       }
@@ -414,10 +414,6 @@ function renderForProvince(province) {
       : null,
   ) : null
 
-  // WHEN does relief come — the province's washout relief timeline
-  // ("ฝนช่วยล้างฝุ่นพรุ่งนี้ · washout rain tomorrow, 8mm @98%") plus the
-  // honest "worse before better" warning when CAMS says so. Filled async;
-  // the empty div costs nothing when there is nothing to say.
   // TMD 5-day weather for the province (via /api/weather/at) — the
   // pedestrian block a person plans a day on, next to the dust verdict.
   const weatherWrap = el('div', { class: 'citizen-weather' })
@@ -499,13 +495,11 @@ function renderForProvince(province) {
   // paints immediately.
   renderPersonaSection(province, band).then((node) => personaHost.append(node)).catch(() => {})
 
-  // Time-of-day forecast — async, same pattern.
+  // The first 24 hours of the shared three-hour province model blocks.
   const todHost = el('div', { class: 'citizen-tod-host' })
   renderTimeOfDay(province).then((node) => { if (node) todHost.append(node) }).catch(() => {})
 
-  // Tomorrow's outlook — async, same pattern. Hides itself when
-  // tomorrow is no worse than today (don't nag the user with
-  // "good news" they already know).
+  // Daily watch score adds preparation context when a dated future band rises.
   const tomorrowHost = el('div', { class: 'citizen-tomorrow-host' })
   renderTomorrowOutlook(province).then((node) => { if (node) tomorrowHost.append(node) }).catch(() => {})
 

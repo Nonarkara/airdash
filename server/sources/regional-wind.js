@@ -1,4 +1,5 @@
 // Coarse hourly meteorological context. No emissions or dispersion calculation.
+import { evidence, forecastFresh, HOUR_MS, isoTime, readReceipt, timeRange } from '../hazeEvidence.js'
 import { fetchJson } from '../util.js'
 export const WIND_KEY='regional_wind_v1'
 export const WIND_POINTS=[]
@@ -21,10 +22,21 @@ export function parseRegionalWind(json, fetchedAt=new Date().toISOString()){
  return {fetched_at:fetchedAt,grid_degrees:6,provider:'Open-Meteo best-match forecast',points,method:'Hourly forecast, 6° sampling. 10 m above ground or 850 hPa (~1.5 km above sea level; may be below terrain). Not plume height, smoke dispersion, concentration or arrival forecast.'}
 }
 export function regionalWind(db,now=Date.now()){
- let data=null;try{data=JSON.parse(db.kvGet(WIND_KEY)??'null')}catch{}
- const age=now-Date.parse(data?.fetched_at),hour=Math.floor(now/3600000)*3600000
- const available=Number.isFinite(age)&&age>=-300000&&age<=9*3600000&&data?.points?.some(p=>p.hours?.some(h=>Date.parse(h.time)===hour))
- return {...(data??{}),available:Boolean(available),points:available?data.points:[],reason:available?null:'Regional hourly winds unavailable or stale'}
+ const data = readReceipt(db, WIND_KEY)
+ const { fetched_at = null, points = [] } = data ?? {}
+ const hour = Math.floor(now / HOUR_MS) * HOUR_MS
+ const withinAge = forecastFresh(fetched_at, now, 9 * HOUR_MS)
+ const available = withinAge && points.some(point => point.hours?.some(sample => Date.parse(sample.time) === hour))
+ const times = points.flatMap(point => [point.hours?.[0]?.time, point.hours?.at(-1)?.time]).filter(Boolean).sort()
+ const envelope = evidence({
+   source_id: 'regional_wind', scope: 'Coarse Southeast Asian forecast samples',
+   units: { wind_speed: 'km/h', wind_direction: '°', precipitation: 'mm' },
+   spatial_support: { kind: 'regular-lattice', sampling_degrees: 6, returned_step_hours: 1, wind_levels: ['10m', '850hPa'] },
+   fetched_at, expires_at: isoTime(Date.parse(fetched_at) + 9 * HOUR_MS), valid_times: timeRange(times),
+   status: available ? 'available' : fetched_at && !withinAge ? 'stale' : 'unavailable',
+   reason: available ? null : 'Regional hourly winds unavailable or stale',
+ })
+ return { ...(data ?? {}), ...envelope, points: available ? points : [] }
 }
 export default {name:'regional_wind',version:1,label_th:'ลมรายชั่วโมงระดับภูมิภาค',label_en:'Regional hourly wind forecasts',intervalMs:6*3600000,enabled:true,
  async run({db}){

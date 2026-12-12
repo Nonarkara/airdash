@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { setImmediate as turn } from 'node:timers/promises'
 import {readFileSync} from 'node:fs'
 // The REAL wind renderer, not a stub. The panel used to carry its own copy of
 // the "which way does the wind blow" formula; the formula now lives on the
@@ -17,9 +18,11 @@ realStore.lang='en'
 const {displayPmReading, pmReadingLabel} = await import(`../public/js/pm25Reading.js${Q}`)
 const {bangkokDate} = await import(`../public/js/forecastDate.js${Q}`)
 const {windRowText, windBasisLabel} = await import(`../public/js/wind.js${Q}`)
+const {buildHazeBrief} = await import(`../public/js/hazeBrief.js${Q}`)
+const {renderHazeOutlook} = await import(`../public/js/hazeBriefView.js${Q}`)
 const src=readFileSync('public/js/panels/hazePlan.js','utf8').replace(/^import .*$/gm,'').replace(/export /g,'')
 const ctx=vm.createContext({store:{lang:'en'},console,AbortSignal,esc:s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
-  windRowText,windBasisLabel,displayPmReading,pmReadingLabel,bangkokDate})
+  windRowText,windBasisLabel,displayPmReading,pmReadingLabel,bangkokDate,buildHazeBrief,renderHazeOutlook})
 vm.runInContext(src,ctx)
 let n=0
 for(const [label,expr,want] of [
@@ -61,7 +64,9 @@ const host={isConnected:true,innerHTML:'',querySelector:sel=>{
 const events=[]
 ctx.host=host
 ctx.snapshot={risk:{provinces:[{province_code:'50',province_th:'เชียงใหม่',province_en:'Chiang Mai',lat:18.8,lng:99,pm25:85,pm25_source:'gistda_satellite',pm25_observed_at:new Date(Date.now()-120*60000).toISOString(),pm25_current:null,wind_fc_kmh:10,wind_dir_deg:270,wind_from_th:'ตะวันตก',wind_from_en:'W',wind_towards_deg:90,wind_towards_th:'ตะวันออก',wind_towards_en:'E',wind_basis:'tomorrow-forecast',wind_updated_at:'2026-10-18T00:00'}]}}
-ctx.fetch=async url=>({ok:true,json:async()=>url.includes('smoke')?{available:true,provinces:[{code:'50',wind_dir_deg:270,wind_from_th:'ตะวันตก',wind_from_en:'W',wind_towards_deg:90,wind_towards_th:'ตะวันออก',wind_towards_en:'E',upwind_fires:3,wind_basis:'tomorrow-forecast',wind_updated_at:'2026-10-18T00:00'}],fire_cells:[{lat:18,lng:98,detections:3}]}:url.includes('forecast')?{target_dates:[bangkokDate()],provinces:[{code:'50',forecast:{pm25_d0:15,pm25_d1:45,pm25_d2:30}}]}:{provinces:[]}})
+let releaseOutlook, outlookCalls=0
+const pendingOutlook=new Promise(resolve=>{releaseOutlook=resolve})
+ctx.fetch=async url=> url === '/api/outlook' ? (outlookCalls++, pendingOutlook) : ({ok:true,json:async()=>url.includes('smoke')?{available:true,provinces:[{code:'50',wind_dir_deg:270,wind_from_th:'ตะวันตก',wind_from_en:'W',wind_towards_deg:90,wind_towards_th:'ตะวันออก',wind_towards_en:'E',upwind_fires:3,wind_basis:'tomorrow-forecast',wind_updated_at:'2026-10-18T00:00'}],fire_cells:[{lat:18,lng:98,detections:3}]}:url.includes('forecast')?{target_dates:[bangkokDate()],provinces:[{code:'50',forecast:{pm25_d0:15,pm25_d1:45,pm25_d2:30}}]}:{provinces:[]}})
 ctx.CustomEvent=class{constructor(type,{detail}){this.type=type;this.detail=detail}}
 ctx.window={dispatchEvent:e=>events.push(e),matchMedia:()=>({matches:false})}
 await vm.runInContext('load(host,snapshot)',ctx)
@@ -81,3 +86,30 @@ assert.equal(JSON.stringify(events[0].detail.fires),JSON.stringify([['50',3]]))
 mapButtons[1].onclick()
 assert.equal(events.at(-1).detail.view,'transport')
 console.log('PASS rendered panel keeps measured PM, model, wind direction and rain gaps separate; transport button dispatches correct map preset')
+
+assert.match(host.innerHTML,/href="\/region\.html\?haze=1&amp;province=50"/)
+assert.match(host.innerHTML,/maximum hourly rain chance/)
+assert.match(host.innerHTML,/Loading hourly PM outlook/)
+const firstBlock = Math.ceil(Date.now() / 10_800_000) * 10_800_000
+const values = [44,44,44,25,25,25,24,24,24,48,48,48]
+releaseOutlook({ok:true,json:async()=>({
+ available:true,fetched_at:new Date().toISOString(),
+ frames:values.map((_,index)=>({index,time:new Date(firstBlock+index*3_600_000).toISOString()})),
+ points:[{code:'50',name:'Chiang Mai',lat:18.8,lng:99,values,raw_values:values,bias_scope:'none'}],
+})})
+await turn()
+const hourly=controls.get('[data-plan-outlook]')
+assert.match(hourly.innerHTML,/Model peak 48/)
+assert.match(hourly.innerHTML,/Model below 37\.5/)
+assert.match(hourly.innerHTML,/then elevated again/)
+assert.match(hourly.innerHTML,/Recheck/)
+assert.equal(outlookCalls,1)
+ctx.store.lang='th'
+await vm.runInContext('load(host,snapshot)',ctx)
+await turn()
+assert.match(hourly.innerHTML,/แบบจำลองสูงสุด 48/)
+assert.match(hourly.innerHTML,/แล้วกลับสูงขึ้น/)
+assert.match(host.innerHTML,/โอกาสฝนรายชั่วโมงสูงสุดของวัน/)
+assert.match(host.innerHTML,/province=50/)
+assert.equal(outlookCalls,1)
+console.log('PASS preparation outlook in Thai and English, retained province link, and responsive controls during optional forecast loading')

@@ -7,9 +7,10 @@
 // waiting to happen. One 60 s cache: the catalog route is polled and the
 // readings only land hourly, so both callers see the same rows.
 
-let cache = null
+const cacheByDb = new WeakMap()
 
 export function airStationsNow(db) {
+  const cache = cacheByDb.get(db)
   if (cache && Date.now() - cache.at < 60_000) return cache.rows
   const rows = db.all(
     `SELECT s.station_key, s.name_th, s.name_en, s.province_code, s.province_th, s.province_en, s.lat, s.lng,
@@ -17,7 +18,7 @@ export function airStationsNow(db) {
      FROM stations s
      JOIN latest pm ON pm.source = s.source AND pm.station_key = s.station_key AND pm.metric = 'pm25'
      WHERE s.source = 'air4thai' AND s.lat IS NOT NULL AND s.lng IS NOT NULL`)
-  cache = { at: Date.now(), rows }
+  cacheByDb.set(db, { at: Date.now(), rows })
   return rows
 }
 

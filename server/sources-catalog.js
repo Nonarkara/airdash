@@ -5,6 +5,15 @@
 export const SOURCES = [
   {id:'regional_wind',kind:'pipeline',stored:true,name_th:'ลมรายชั่วโมงระดับภูมิภาค',name_en:'Regional hourly winds',agency_th:'Open-Meteo',agency_en:'Open-Meteo',cadence_th:'ทุก 6 ชั่วโมง',cadence_en:'6-hourly retrieval / hourly valid times',url:'https://open-meteo.com/en/docs',api:'/api/region',metrics:['wind_speed_10m','wind_direction_10m','wind_speed_850hPa','wind_direction_850hPa','precipitation','geopotential_height_850hPa'],note_th:'63 จุด กริด 6° เส้นทางอากาศสมมุติ ไม่ใช่เวลาควันถึงหรือค่า AQI',note_en:'63 samples at 6° spacing. Fixed-level air movement, not smoke arrival, concentration or AQI. Below-terrain pressure levels masked.'},
   {
+    id: 'regional_aq', kind: 'pipeline', stored: true, enabled_by_default: false,
+    name_th: 'ฝุ่นรายชั่วโมงแนวชายแดนตอนเหนือ (นำร่อง)', name_en: 'Northern border hourly PM2.5 pilot',
+    agency_th: 'Copernicus CAMS ผ่าน Open-Meteo', agency_en: 'Copernicus CAMS via Open-Meteo',
+    cadence_th: 'ทุก 12 ชม. เมื่อเปิดใช้ หมดอายุใน 13 ชม.', cadence_en: 'Every 12 h when enabled, expires after 13 h',
+    url: 'https://open-meteo.com/en/docs/air-quality-api', api: '/api/region', metrics: ['pm2_5'],
+    note_th: 'ปิดโดยค่าเริ่มต้น · 63 จุดทุก 1° ที่ 15–21°N, 96–104°E · CAMS ดิบ กริดต้นฉบับ 0.4° ทุก 3 ชม. เผยแพร่รายชั่วโมง',
+    note_en: 'Disabled by default. 63 samples at 1° spacing over 15–21°N, 96–104°E. Raw CAMS global, native 0.4° and three-hourly, returned hourly.',
+  },
+  {
     id: 'air4thai',
     kind: 'pipeline',
     stored: true,
@@ -35,8 +44,8 @@ export const SOURCES = [
     metrics: ['precip_fc_d0', 'precip_fc_d1', 'precip_fc_d2', 'precip_fc_48h',
               'precip_prob_d0', 'precip_prob_d1', 'precip_prob_d2',
               'precip_prob_24h', 'precip_prob_48h', 'wind_fc_kmh', 'wind_fc_d1'],
-    note_th: 'โอกาสฝน + ปริมาณฝน + ลม ต่อจังหวัด — ป้อนเครื่องยนต์ฝนล้างฝุ่นและดัชนีการระบายอากาศ',
-    note_en: 'Rain probability + amount + wind per province — feeds the washout engine and ventilation score',
+    note_th: 'ปริมาณฝนรวมและค่าสูงสุดของโอกาสฝนรายชั่วโมงตามวันเวลาไทย · ต้นแบบฝนและลมรายชั่วโมงที่จุดกึ่งกลางจังหวัดปิดโดยค่าเริ่มต้น',
+    note_en: 'Bangkok calendar-day rain total and maximum hourly rain chance. The separate province-centroid hourly rain and wind prototype is disabled by default.',
   },
   {
     id: 'openmeteo_aq',

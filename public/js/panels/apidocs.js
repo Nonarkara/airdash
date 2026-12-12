@@ -11,8 +11,8 @@
 //   2. Every parameter named here is one the handler actually reads.
 //   3. The honesty contract travels with the data.
 //   4. No invented versioning, no invented SLA, no invented auth scheme.
-import { store, on } from '../state.js?v=2.4.145'
-import { escapeHtml } from '../fmt.js?v=2.4.145'
+import { store, on } from '../state.js?v=2.4.146'
+import { escapeHtml } from '../fmt.js?v=2.4.146'
 
 function tr(th, en) { return store.lang === 'th' ? th : en }
 
@@ -130,7 +130,12 @@ function GROUPS() {
     {
       id: 'forecast', icon: '🌧', title_th: 'พยากรณ์ ฝน และการชะล้าง', title_en: 'Forecast, rain and washout',
       rows: [
-        { path: '/api/forecast', cache: tr('1 นาที', '1 min'), th: 'PM2.5 และฝุ่นทะเลทราย 24/48 ชม. รายจังหวัด จาก CAMS ผ่าน Open-Meteo', en: 'Per-province 24/48 h PM2.5 and desert-dust forecast from CAMS via Open-Meteo.' },
+        { path: '/api/forecast', cache: tr('1 นาที', '1 min'),
+          th: 'ค่าเฉลี่ย PM2.5 จากแบบจำลอง CAMS ตามวันเวลาไทย และคะแนนเฝ้าระวังรายจังหวัด',
+          en: 'CAMS province PM2.5 means on the Bangkok calendar, with provincial watch scores.',
+          params: [['code', false, tr('รหัสจังหวัด เพื่อดูฝุ่นรายชั่วโมงและข้อมูลฝน', 'province code for hourly PM and weather evidence')]],
+          note_th: 'hourly แสดงค่าดิบและขอบเขตการปรับอคติ · daily_weather แสดงฝนรวมรายวันและค่าสูงสุดของโอกาสฝนรายชั่วโมง',
+          note_en: 'hourly includes raw PM and adjustment scope. daily_weather supplies dated daily rain totals and maximum hourly precipitation probabilities. The watch score is a separate heuristic.' },
         { path: '/api/washout', th: 'ฝนที่จะมาช่วยชะล้างฝุ่นได้แค่ไหน รายจังหวัด (band, expected %, relief %)', en: 'How much the coming rain may wash the dust out, per province (band, expected %, relief %).',
           note_th: 'ฝนที่ชะล้างฝุ่นอาจทำให้แม่น้ำขึ้นด้วย — ดูจังหวัดเดียวกันใน FloodDash', note_en: 'The rain that clears the dust may also raise the rivers — check the same province in FloodDash.' },
         { path: '/api/wetness', th: 'ความชื้นดินสะสม (antecedent) ที่กดฝุ่นดินและควบคุมการเผา', en: 'Antecedent soil wetness — suppresses soil dust and gates burning.' },
@@ -197,8 +202,16 @@ function GROUPS() {
         { path: '/api/exports', th: 'รายการไฟล์ส่งออกรายสัปดาห์ (tar.gz)', en: 'The weekly export archives (tar.gz).' },
         { path: '/api/exports/latest', th: 'ไฟล์ส่งออกล่าสุด (รองรับ Range เพื่อดาวน์โหลดต่อ)', en: 'The latest export archive (Range requests honoured for resume).' },
         { path: '/api/exports/:filename', th: 'ไฟล์ส่งออกตามชื่อ', en: 'One export archive by name.' },
-        { path: '/api/region', th: 'ภาพรวมเอเชียตะวันออกเฉียงใต้: PM ไทย/สิงคโปร์ จุดไฟ ลมรายชั่วโมง 10 ม./850 hPa กริด 6° และรายงานน้ำท่วม GDACS 14 วัน', en: 'Partial Southeast Asia overview: Thai/Singapore PM, fire cells, 6° hourly regional winds at 10 m/850 hPa (retrieval/valid times, not smoke arrival), 14-day GDACS flood episodes and separately timestamped Thailand FloodDash warnings. Centroids are not inundation boundaries; missing reports are not an all-clear.' },
-        { path: '/api/outlook', th: 'แบบจำลองฝุ่นรายชั่วโมงรายจังหวัด (CAMS ปรับอคติตามสถานี) สูงสุด 48 ชั่วโมง — ค่าเชิงแบบจำลองที่จุดกึ่งกลางจังหวัด ไม่ใช่กริดต้นฉบับและไม่ใช่เวลาควันมาถึง', en: 'Hourly per-province PM2.5 model outlook (CAMS, station-adjusted), up to 48 h ahead — model values at province centroids, not the native model grid and not a smoke arrival time.' },
+        { path: '/api/region',
+          th: 'รายงาน PM2.5 ไทยและสิงคโปร์ ประวัติสถานี 4 ช่วงชั่วโมง ลมและฝนระดับภูมิภาค จุดตรวจพบไฟ และรายงานน้ำท่วม',
+          en: 'Thai and Singapore PM reports, four station history slots, regional wind and rain, fire detections and flood reports.',
+          note_th: 'haze_schema_version = 1 · regional_pm_status และ province_weather บอกสถานะต้นแบบที่ปิดโดยค่าเริ่มต้น · เวลาเก็บ เวลาใช้งาน และเวลาหมดอายุแยกกัน',
+          note_en: 'haze_schema_version = 1. regional_pm_status and province_weather show pilot availability. Both pilots are off by default. Use fetched_at, valid_times and expires_at separately. retained keeps the original generated_at.' },
+        { path: '/api/outlook',
+          th: 'แบบจำลอง PM2.5 รายชั่วโมงที่จุดกึ่งกลางจังหวัด สูงสุด 48 ชม. พร้อมค่าดิบและขอบเขตการปรับอคติ',
+          en: 'Hourly CAMS PM2.5 at Thai province centroids up to 48 h ahead, with raw_values and bias_scope at each point.',
+          note_th: 'issued_at เดิมหมายถึงเวลาดึงข้อมูล · frame.index คือดัชนีเดิมในชุดค่า · ไม่มีเวลารอบรันของแบบจำลอง',
+          note_en: 'Legacy issued_at is retrieval time. Use frame.index to address the series after filtering. The model run timestamp is unavailable.' },
         { path: '/api/sources', th: 'แหล่งข้อมูลและ data_chain: ดิบ → ตรวจ → ปรุง → ใช้ พร้อมที่มา ข้อจำกัดและเงื่อนไข', en: 'Source catalogue and data_chain: raw → checked → interpreted → action, lineage, limitations and reuse terms.' },
         { path: '/api/reports', th: 'รายงานจากประชาชน (LINE) ที่ผ่านการตรวจแล้ว', en: 'Moderated citizen reports (LINE).', params: [['limit', false, tr('จำนวน', 'count')], ['since', false, tr('ISO time', 'ISO time')]] },
       ],

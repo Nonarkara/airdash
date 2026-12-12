@@ -1200,40 +1200,39 @@
   font-size: 10px; color: var(--ink-low); line-height: 1.3;
 }
 
-/* Time-of-day forecast — 4 colored cells (night/morning/afternoon/
-   evening) plus a "best window" / "worst window" takeaway. */
-.citizen-tod-bar {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
-  padding: 0 10px 6px;
+/* Shared three-hour model blocks in the My Area panel. */
+.citizen-tod-table {
+  border-collapse: collapse;
+  margin: 0 10px;
+  width: calc(100% - 20px);
+  text-align: start;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
-.citizen-tod-cell {
-  padding: 6px 3px; text-align: center;
-  border-radius: 2px;
-  color: #fff;
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
+.citizen-tod-table th,.citizen-tod-table td {
+  padding: 3px 0;
+  text-align: start;
+  border-bottom: 1px solid var(--rule);
 }
-.citizen-tod-cell-lbl {
-  font-size: 9.5px; font-weight: 700; opacity: 0.9;
-  text-transform: uppercase; letter-spacing: 0.06em;
+.citizen-tod-table tbody th { font-weight: 400; }
+.citizen-tod-table tr>:last-child { text-align: end; padding-left: 8px; }
+.citizen-tod-elevated { color: var(--th-red); font-weight: 700; }
+.citizen-tod-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 10px;
+  color: var(--th-sage);
+  font-size: 13px;
+  text-underline-offset: 3px;
 }
-.citizen-tod-cell-num {
-  font-size: 15px; font-weight: 800;
-  font-family: var(--font-num);
-  line-height: 1.1;
+.citizen-tod-note,.citizen-watch-method {
+  font-size: 12px;
+  color: var(--ink-mid);
+  max-width: 65ch;
+  margin: 0 10px 4px;
 }
-.citizen-tod-advice {
-  padding: 0 10px 6px;
-  display: flex; flex-direction: column; gap: 3px;
-}
-.citizen-tod-advice-best, .citizen-tod-advice-worst {
-  font-size: 11.5px; line-height: 1.4; color: var(--ink);
-  padding: 5px 9px;
-  background: var(--bg-soft);
-  border-radius: 3px;
-}
-.citizen-tod-advice-lbl { color: var(--ink-mid); font-weight: 600; }
-.citizen-tod-advice-best strong { color: #00933C; }
-.citizen-tod-advice-worst strong { color: #C8453A; }
+.citizen-tomorrow-wrap .citizen-watch-method { margin-inline: 0; }
 
 /* Tomorrow's outlook — early-warning callout. Only renders when
    /api/forecast says tomorrow is in a worse band than today. The
@@ -4378,6 +4377,9 @@ body.tv-mode .place-warning { font-size: clamp(11px, 1.1vw, 15px); padding: 12px
 .haze-plan p {font-size:12px; line-height:1.6; overflow-wrap:anywhere;}
 .haze-plan-verdict {font-weight:700; border-bottom:1px solid var(--rule); padding-bottom:10px;}
 .haze-plan-verdict[data-state="protect"], .haze-plan-verdict[data-state="prepare"] {color:var(--th-red);}
+.haze-plan .haze-outlook p {margin:0 0 4px;}
+.haze-plan .haze-recheck {font-weight:700;}
+.haze-plan-region {display:inline-flex; align-items:center; min-height:44px; font-size:12px;}
 /* Four evidence RECORDS, not four tiles (STYLE.md: no metric tiles or
    per-value boxes; explanations open below the record at full width). The
    2×2 tile grid squeezed each explanation into a 145px column (~14 Thai

@@ -4,9 +4,10 @@ import { bangkokDate, dailyForecastSeries } from '../forecastDays.js'
 // stagnation proxy). One multi-point call over all 77 province centroids
 // from the DOPA registry (public/geo/provinces.json).
 import { CONFIG } from '../config.js'
-import { fetchJson, num, validNum } from '../util.js'
+import { fetchJson, validNum } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { allProvinces } from '../provinces.js'
+import { parseProvinceHourlyWeather, provinceHourlyWeatherEnabled, PROVINCE_HOURLY_FIELDS, PROVINCE_HOURLY_WEATHER_KEY } from './province-hourly-weather.js'
 
 const BASE = 'https://api.open-meteo.com/v1/forecast'
 const MAX_POINTS = 100 // Open-Meteo multi-point limit safety
@@ -19,7 +20,9 @@ export default {
   intervalMs: CONFIG.intervals.openmeteo,
   enabled: true,
 
-  async run({ db, bus, alerts }) {
+  async run({ db, bus, alerts }, {
+    fetcher = fetchJson, clock = Date.now, hourlyWeather = provinceHourlyWeatherEnabled(),
+  } = {}) {
     const provinces = allProvinces().slice(0, MAX_POINTS)
 
     const lats = provinces.map((p) => p.lat.toFixed(3)).join(',')
@@ -32,14 +35,15 @@ export default {
     // wind_direction_10m_dominant feeds server/smoke.js (fire upwind?) — same call.
     const daily = 'precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant'
     const current = 'temperature_2m,relative_humidity_2m,apparent_temperature'
-    const url = `${BASE}?latitude=${lats}&longitude=${lngs}&current=${current}&daily=${daily}&forecast_days=3&timezone=Asia%2FBangkok`
+    const hourly = hourlyWeather ? `&hourly=${PROVINCE_HOURLY_FIELDS.join(',')}&wind_speed_unit=kmh` : ''
+    const url = `${BASE}?latitude=${lats}&longitude=${lngs}&current=${current}&daily=${daily}&forecast_days=3&timezone=Asia%2FBangkok${hourly}`
     // 77 province centroids in one call can exceed 20s; allow headroom before backoff.
-    const requestedAt = Date.now()
-    const json = await fetchJson(url, { timeoutMs: 45_000 })
+    const requestedAt = clock()
+    const json = await fetcher(url, { timeoutMs: 45_000 })
     const results = Array.isArray(json) ? json : [json]
     if (results.length !== provinces.length) throw new Error(`Open-Meteo returned ${results.length} points for ${provinces.length} provinces`)
 
-    const fetched_at = new Date().toISOString()
+    const fetched_at = new Date(clock()).toISOString()
     const now = fetched_at
     // Issue-hour timestamp: each 3-hour poll stores a fresh forecast row set.
     const receivedAt = Date.parse(fetched_at)
@@ -56,7 +60,6 @@ export default {
         const obs_time = runs[i]
         if (!d || !obs_time) return
         const val = (arr, idx) => (idx < d.time.length && Array.isArray(arr) && Number.isFinite(arr[idx]) ? arr[idx] : null)
-        const num = (v) => (Number.isFinite(v) ? v : null)
 
         // Sanity-bound each metric. Open-Meteo's forecast can occasionally
         // ship a nonsense value (the wind speed units have flipped on
@@ -112,6 +115,11 @@ export default {
         })
       })
     })
+
+    if (hourlyWeather) {
+      const optional = parseProvinceHourlyWeather(results, provinces, requestedAt, receivedAt)
+      if (optional) db.kvSet(PROVINCE_HOURLY_WEATHER_KEY, JSON.stringify(optional))
+    }
 
     if (added > 0) {
       bus.publish({

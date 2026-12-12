@@ -1,10 +1,12 @@
-import { bangkokDate } from '../forecastDate.js?v=2.4.145'
-import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.145'
+import { buildHazeBrief } from '../hazeBrief.js?v=2.4.146'
+import { renderHazeOutlook } from '../hazeBriefView.js?v=2.4.146'
+import { bangkokDate } from '../forecastDate.js?v=2.4.146'
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
 // Preparation aid: observed/estimated PM, model outlook and upwind-fire evidence
 // stay separate. No smoke arrival time or clean-air destination is invented.
-import { store } from '../state.js?v=2.4.145'
-import { escapeHtml as esc } from '../fmt.js?v=2.4.145'
-import { windBasisLabel, windRowText } from '../wind.js?v=2.4.145'
+import { store } from '../state.js?v=2.4.146'
+import { escapeHtml as esc } from '../fmt.js?v=2.4.146'
+import { windBasisLabel, windRowText } from '../wind.js?v=2.4.146'
 const tr = (th,en) => store.lang === 'th' ? th : en
 const num = v => Number.isFinite(v) ? v.toLocaleString('en-GB',{maximumFractionDigits:1}) : '—'
 export function planningState(pm, forecast, fires) {
@@ -46,6 +48,17 @@ async function planningEvidence() {
   return pending
 }
 let selected = ''
+let hourly = null, hourlyAt = 0, hourlyPending = null
+function hourlyEvidence() {
+  if (hourly && Date.now() - hourlyAt < 300_000) return Promise.resolve(hourly)
+  if (hourlyPending) return hourlyPending
+  hourlyPending = fetch('/api/outlook', { signal: AbortSignal.timeout(15_000) })
+    .then(res => res.ok ? res.json() : null)
+    .then(data => { hourly = data; hourlyAt = Date.now(); return data })
+    .catch(() => null)
+    .finally(() => { hourlyPending = null })
+  return hourlyPending
+}
 // ── Aerosol size: what the particles actually ARE ────────────────────────
 // Particle size does not establish respirator effectiveness or personal exposure.
 // Optical evidence must keep its national scope and must not override PM advice.
@@ -190,14 +203,11 @@ export function hazePlanBlock(snapshot) {
 }
 async function load(host,snapshot) {
   const lang=store.lang
-  // The science payload carries the measured particle size per province.
-  // It is fetched alongside the province evidence but is NOT part of it:
-  // its failure must not make the panel declare its evidence incomplete,
-  // and it must never delay the province plan above it.
-  const [results,sci]=await Promise.all([planningEvidence(),scienceEvidence()])
+  const science = scienceEvidence()
+  const outlook = hourlyEvidence()
+  const results = await planningEvidence()
   if (!host.isConnected || store.lang!==lang) return
   const [smoke,forecast,rain]=results.map(r=>r.status==='fulfilled'?r.value:null)
-  const measuredByCode=new Map((sci?.provinces??[]).filter(p=>p?.particle).map(p=>[p.code,p.particle]))
   const sm=new Map((smoke?.available ? smoke.provinces : []).map(p=>[p.code,p]))
   const currentForecast = forecast?.target_dates?.[0] === bangkokDate() ? forecast : null
   const fc=new Map((currentForecast?.provinces??[]).map(p=>[p.code,p]))
@@ -229,6 +239,8 @@ async function load(host,snapshot) {
     const row=rows.find(r=>r.p.province_code===selected)
     if (!row) {host.innerHTML=`<p>${tr('ยังไม่มีข้อมูลจังหวัด','Province data unavailable')}</p>`;return}
     const {p,f,s,r,state,reading}=row
+    const code = p.province_code
+    const sameSelection = () => host.isConnected && store.lang === lang && selected === code
     const name=store.lang==='th'?p.province_th:p.province_en
     // The wind comes from the RISK row and the fires from the SMOKE row. Both
     // engines read the same Open-Meteo column for the same province, and the
@@ -239,10 +251,12 @@ async function load(host,snapshot) {
       <label>${tr('เลือกจังหวัด (เรียงตามสัญญาณที่ควรติดตาม)','Province (ordered by preparation signals)')}<select data-plan-province>${options}</select></label>
       <p class="haze-plan-verdict" data-state="${state}">${esc(name)} · ${esc(reasonText(row))}</p>
       <div class="haze-plan-grid">
-      <article><h4>1 · ${reading?.current ? tr('ค่าฝุ่นปัจจุบัน','Current PM2.5') : tr('ค่าฝุ่นที่รายงานล่าสุด','Last reported PM2.5')}</h4><strong>${reading ? num(reading.value) + ' µg/m³' : '—'}</strong><p>${esc(pmReadingLabel(reading))}</p></article>
-      <article><h4>2 · ${tr('แบบจำลองฝุ่น','PM model outlook')}</h4><strong>${num(f?.forecast?.pm25_d0)} → ${num(f?.forecast?.pm25_d1)} → ${num(f?.forecast?.pm25_d2)}</strong><p>µg/m³ · ${tr('วันนี้ / พรุ่งนี้ / มะรืน · CAMS ปรับอคติ','Today / tomorrow / following day · bias-adjusted CAMS')}</p><details><summary>${tr('ข้อมูลต้นทาง → ค่าที่ปรับแล้ว','Source model → adjusted outlook')}</summary><p>${tr('CAMS ต้นทาง','Source CAMS')}: ${num(f?.forecast?.cams_raw_d0)} → ${num(f?.forecast?.cams_raw_d1)} → ${num(f?.forecast?.cams_raw_d2)} µg/m³<br>${tr('ตัวคูณปรับอคติ','Bias multiplier')}: ${num(f?.forecast?.bias_ratio)} · ${esc(f?.forecast?.bias_scope??'—')}</p><p>${tr('ค่าต้นทางนี้ยังเป็นแบบจำลอง ไม่ใช่ค่าตรวจวัด การปรับด้วยสถานีไม่ได้ทำให้เป็นหลักฐานอิสระ','The source values are already modelled, not measurements. Station adjustment does not make an independent observation.')}</p></details></article>
-      <article><h4>3 · ${tr('ไฟและลม','Fire and wind')}</h4><strong>${num(s?.upwind_fires)} ${tr('จุดเหนือลม','upwind detections')}</strong><p>${windTxt?esc(windTxt):tr('ลมไม่พร้อม','Wind unavailable')} · ${esc(windBasisLabel(p.wind_basis))}</p><p>${tr('ไฟย้อนหลัง 48 ชม. ภายใน 500 กม. ไม่ใช่ขนาดพื้นที่เผา หรือเวลาควันมาถึง','48-hour detections within 500 km; not burned area or smoke arrival time')}</p></article>
-      <article><h4>4 · ${tr('ฝนที่อาจช่วย','Possible rain relief')}</h4><strong>${num(r?.fc_days?.[0]?.mm)} mm · ${num(r?.fc_days?.[0]?.prob)}%</strong><p>${tr('ฝนรวม / โอกาสฝนวันนี้ ไม่ระบุเวลาหรือทุกจุด','Today’s total / chance; not exact timing or every location')}</p><p>${tr('วัดฝุ่นซ้ำหลังฝน — ไม่หักฝนจากค่าฝุ่นที่วัดอยู่','Recheck PM after rain; measured pollution is not cancelled by rain')}</p></article></div>
+      <article><h4> ${reading?.current ? tr('ค่าฝุ่นปัจจุบัน','Current PM2.5') : tr('ค่าฝุ่นที่รายงานล่าสุด','Last reported PM2.5')}</h4><strong>${reading ? num(reading.value) + ' µg/m³' : '—'}</strong><p>${esc(pmReadingLabel(reading))}</p></article>
+      <div data-plan-outlook><p role="status">${tr('กำลังอ่านแบบจำลองฝุ่นรายชั่วโมง…','Loading hourly PM outlook…')}</p></div>
+      <a class="haze-plan-region" href="/region.html?haze=1&amp;province=${encodeURIComponent(code)}">${tr('ดูแนวโน้มฝุ่นบนแผนที่ภูมิภาค','Open this province in Regional')}</a>
+      <article><h4>${tr('แบบจำลองฝุ่น','PM model outlook')}</h4><strong>${num(f?.forecast?.pm25_d0)} → ${num(f?.forecast?.pm25_d1)} → ${num(f?.forecast?.pm25_d2)}</strong><p>µg/m³ · ${tr('ค่าเฉลี่ยรายวัน วันนี้ / พรุ่งนี้ / มะรืน · CAMS','CAMS daily means · today / tomorrow / following day')}</p><details><summary>${tr('ข้อมูลต้นทาง → ค่าที่ปรับแล้ว','Source model → adjusted outlook')}</summary><p>${tr('CAMS ต้นทาง','Source CAMS')}: ${num(f?.forecast?.cams_raw_d0)} → ${num(f?.forecast?.cams_raw_d1)} → ${num(f?.forecast?.cams_raw_d2)} µg/m³<br>${tr('ตัวคูณปรับอคติ','Bias multiplier')}: ${num(f?.forecast?.bias_ratio)} · ${esc(f?.forecast?.bias_scope??'—')}</p><p>${tr('ค่าต้นทางนี้ยังเป็นแบบจำลอง ไม่ใช่ค่าตรวจวัด การปรับด้วยสถานีไม่ได้ทำให้เป็นหลักฐานอิสระ','The source values are already modelled, not measurements. Station adjustment does not make an independent observation.')}</p></details></article>
+      <article><h4>${tr('ไฟและลม','Fire and wind')}</h4><strong>${num(s?.upwind_fires)} ${tr('จุดเหนือลม','upwind detections')}</strong><p>${windTxt?esc(windTxt):tr('ลมไม่พร้อม','Wind unavailable')} · ${esc(windBasisLabel(p.wind_basis))}</p><p>${tr('ไฟย้อนหลัง 48 ชม. ภายใน 500 กม. ไม่ใช่ขนาดพื้นที่เผา หรือเวลาควันมาถึง','48-hour detections within 500 km; not burned area or smoke arrival time')}</p></article>
+      <article><h4>${tr('พยากรณ์ฝนรายวัน','Daily rain forecast')}</h4><strong>${num(r?.fc_days?.[0]?.mm)} mm · ${num(r?.fc_days?.[0]?.prob)}%</strong><p>${tr('วันนี้ตามเวลาไทย · ฝนรวม / โอกาสฝนรายชั่วโมงสูงสุดของวัน','Today in Bangkok time · total rain / maximum hourly rain chance')}</p><p>${tr('ตรวจค่าฝุ่นอีกครั้งหลังฝน','Recheck PM after rain')}</p></article></div>
       <div class="haze-plan-maps"><button type="button" data-view="pollution">${tr('แผนที่ค่าฝุ่น','PM2.5 map')}</button><button type="button" data-view="transport">${tr('สัญญาณไฟเหนือลม + ลม','Upwind fire signals + wind')}</button><button type="button" data-view="rain">${tr('แผนที่ฝน','Rain map')}</button></div>
       <div data-aerosol-slot></div>
       <p>${state==='protect'?tr('ลดกิจกรรมกลางแจ้ง เตรียมห้องอากาศสะอาดและเครื่องกรอง HEPA ใช้หน้ากากกรองอนุภาคที่กระชับเมื่อจำเป็นต้องออกนอกอาคาร','Reduce outdoor exertion; use a cleaner-air room and HEPA filtration. Use a well-fitting particulate respirator when outdoor exposure is unavoidable.'):tr('เตรียมเครื่องกรองและหน้ากาก ตรวจค่าฝุ่นก่อนเดินทาง หากคิดย้ายที่พัก ให้ตรวจค่าฝุ่นปัจจุบันและพยากรณ์ที่ปลายทางด้วย ไม่ใช้ลูกศรลมตัดสินเพียงอย่างเดียว','Prepare filtration and respirators; check readings before travel. If considering another location, check its current PM and forecast too. Wind arrows alone cannot establish a cleaner destination.')}</p>
@@ -258,16 +272,21 @@ async function load(host,snapshot) {
       window.dispatchEvent(new CustomEvent('airdash:haze-view',{detail:{view:button.dataset.view,lat:p.lat??f?.lat,lng:p.lng??f?.lng}}))
       if (window.matchMedia('(max-width: 1100px)').matches) document.querySelector('#sheettabs button[data-sheet="map"]')?.click()
     }
-    // Last, and off the critical path: a slow or empty AERONET can never delay
-    // or blank the province plan above it.
-    //
-    // ONE particle-size answer, never two. Where the province has a measured
-    // size (PM10 against PM2.5 at its own ground station) that is the strip,
-    // because it is a measurement OF this province. Where it does not, the
-    // national optical signal stands in and says so. The two are different
-    // quantities, so showing both would be two answers to one question.
-    const slot = host.querySelector('[data-aerosol-slot]')
-    if (slot) slot.outerHTML = measuredSizeStrip(measuredByCode.get(selected)) || await aerosolStrip()
+    const hourlySlot = host.querySelector('[data-plan-outlook]')
+    void outlook.then(data => {
+      if (!hourlySlot || !sameSelection()) return
+      const brief = buildHazeBrief({ overview: { pollution_outlook: data }, provinceReading: p },
+        { mode: 'province', provinceCode: code, dataset: 'thailand', zone: 'Asia/Bangkok' })
+      hourlySlot.innerHTML = renderHazeOutlook(brief, { lang, includeAction: false })
+    })
+    const aerosolSlot = host.querySelector('[data-aerosol-slot]')
+    if (aerosolSlot) {
+      const detail = await science
+      if (!sameSelection()) return
+      const measured = detail?.provinces?.find(item => String(item.code) === code)?.particle
+      const strip = measuredSizeStrip(measured) || await aerosolStrip()
+      if (sameSelection()) aerosolSlot.outerHTML = strip
+    }
   }
   draw()
 }

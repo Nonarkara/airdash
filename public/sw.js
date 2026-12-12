@@ -17,37 +17,43 @@
  *     so a stale airdash-v3 / v4 / ... cache can never serve broken JS.
  */
 
-const CACHE = 'airdash-v162';
+const CACHE = 'airdash-v163';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/ops.html',
   '/install.html',
-  '/css/brand.css?v=2.4.145',
+  '/css/brand.css?v=2.4.146',
   '/img/brand/airdash-signal-color.png',
   '/img/brand/airdash-signal-black.png',
   '/img/brand/airdash-signal-white.png',
-  '/css/tokens.css?v=2.4.145',
-  '/css/layout.css?v=2.4.145',
-  '/css/components.css?v=2.4.145',
-  '/css/city-dashboard.css?v=2.4.145',
-  '/css/story.css?v=2.4.145',
-  '/css/witness.css?v=2.4.145',
-  '/js/witness.js?v=2.4.145',
-  '/js/boot.js?v=2.4.145',
-  '/js/panels/burning.js?v=2.4.145',
-  '/js/main.js?v=2.4.145',
+  '/css/tokens.css?v=2.4.146',
+  '/css/layout.css?v=2.4.146',
+  '/css/components.css?v=2.4.146',
+  '/css/city-dashboard.css?v=2.4.146',
+  '/css/story.css?v=2.4.146',
+  '/css/witness.css?v=2.4.146',
+  '/js/witness.js?v=2.4.146',
+  '/js/boot.js?v=2.4.146',
+  '/js/panels/burning.js?v=2.4.146',
+  '/js/main.js?v=2.4.146',
 
-  '/js/feedAge.js?v=2.4.145',
-  '/js/story.js?v=2.4.145',
-  '/js/pm25Reading.js?v=2.4.145',
+  '/js/feedAge.js?v=2.4.146',
+  '/js/story.js?v=2.4.146',
+  '/js/pm25Reading.js?v=2.4.146',
   // The life-saving citizen panel additions (persona selector, action
   // timeline, mask guide, symptom checker, migrant phrases, time-of-day
   // forecast). Precache so the citizen panel works offline — the user
   // reading "ถ้าเจ็บหน้าอก โทร 1669" needs that line to work even
   // when the cellular drops.
-  '/js/panels/citizenLife.js?v=2.4.145',
+  '/js/panels/citizenLife.js?v=2.4.146',
+  '/js/forecastDate.js?v=2.4.146',
+  '/js/hazeBrief.js?v=2.4.146',
+  '/js/hazeGeography.js?v=2.4.146',
+  '/js/hazePm.js?v=2.4.146',
+  '/js/layers/pollution-field.js?v=2.4.146',
+  '/js/wind-transport.js?v=2.4.146',
   // New modules added in Phase 1. The SW does NOT precache every panel
   // (the install event is fragile if any 404s), but the runtime cache
   // picks them up on first load via stale-while-revalidate.

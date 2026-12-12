@@ -1,4 +1,4 @@
-import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.145'
+import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.146'
 // LIFE-SAVING ADDITIONS FOR THE CITIZEN PANEL
 // =============================================
 // This module extends the citizen (EASY) panel with four action-oriented
@@ -41,10 +41,13 @@ import { readPreference, writePreference, removePreference } from '../preference
 // 7-year-old the panel is meant to help has an even shorter attention
 // span. The English side uses a registered-nurse register: warm,
 // direct, never preachy. "Don't" is reserved for emergencies.
-import { store } from '../state.js?v=2.4.145'
-import { tr } from '../i18n.js?v=2.4.145'
-import { el } from '../fmt.js?v=2.4.145'
-import { getJson } from '../cache.js?v=2.4.145'
+import { store } from '../state.js?v=2.4.146'
+import { tr } from '../i18n.js?v=2.4.146'
+import { el, fmtNum } from '../fmt.js?v=2.4.146'
+import { availableForecastDays } from '../forecastDate.js?v=2.4.146'
+import { buildHazeBlocks } from '../hazeBrief.js?v=2.4.146'
+import { HOUR, PM_MAX_AGE, freshness, instant } from '../hazePm.js?v=2.4.146'
+import { getJson } from '../cache.js?v=2.4.146'
 
 // ── 1. PERSONA SELECTOR + SPECIFIC ADVICE ─────────────────────────────────
 
@@ -608,137 +611,97 @@ export function renderMigrantPhrases(band) {
 
 // ── 6. TIME-OF-DAY FORECAST ──────────────────────────────────────────────
 
-// /api/forecast?code= returns the province's HOURLY CAMS PM2.5 (bias-
-// corrected to local sensors; hour 0 = local midnight today). We fold the
-// next 24 hours into four 6-hour blocks (night 0–6, morning 6–12, afternoon
-// 12–18, evening 18–24) so the card answers "when can I do X outdoors?"
-// without a curve to read. This used to invent the blocks from one daily
-// mean (× 0.85 night, × 1.15 evening); with no hourly series the card now
-// stays hidden rather than guess.
-const TOD_BLOCKS = [
-  { from: 0, label_th: 'กลางคืน', label_en: 'Night' },
-  { from: 6, label_th: 'เช้า', label_en: 'Morning' },
-  { from: 12, label_th: 'บ่าย', label_en: 'Afternoon' },
-  { from: 18, label_th: 'เย็น', label_en: 'Evening' },
-]
-
-/** Pure: the next four 6-hour blocks from an hourly series. Exported for tests. */
-export function nextBlocks(values, startLocal, nowMs = Date.now()) {
-  const t0 = Date.parse(`${startLocal}:00+07:00`)
-  if (!Array.isArray(values) || !Number.isFinite(t0)) return []
-  const hourNow = Math.floor((nowMs - t0) / 3600_000) // index of the current hour
-  const blockStart = Math.floor(hourNow / 6) * 6
-  const out = []
-  for (let b = 0; b < 4; b++) {
-    const i0 = blockStart + b * 6
-    const from = Math.max(i0, hourNow) // the current block counts only its remaining hours
-    const vals = values.slice(from, i0 + 6).filter((v) => Number.isFinite(v))
-    if (!vals.length) continue
-    const def = TOD_BLOCKS[(i0 % 24) / 6]
-    const tomorrow = Math.floor(i0 / 24) > Math.floor(hourNow / 24)
-    // 00–06 after today's midnight is "late tonight", not "tomorrow night".
-    const lateTonight = tomorrow && def.from === 0
-    out.push({
-      label_th: lateTonight ? 'ดึกคืนนี้' : `${def.label_th}${tomorrow ? 'พรุ่งนี้' : 'นี้'}`,
-      label_en: lateTonight ? 'Late tonight' : (tomorrow ? `Tomorrow ${def.label_en.toLowerCase()}` : def.label_en),
-      pm25: vals.reduce((a, v) => a + v, 0) / vals.length,
-    })
+/** Use source frame indexes and the same UTC-aligned means as Regional. */
+export function nextBlocks(values, startLocal, nowMs = Date.now(), frames) {
+  if (!Array.isArray(values)) return []
+  if (Array.isArray(frames)) {
+    const indices = new Map()
+    for (const frame of frames) {
+      const time = instant(frame.time)
+      if (Number.isFinite(time)) indices.set(time, indices.has(time) ? null : frame.index)
+    }
+    return buildHazeBlocks({ asOfMs: nowMs, horizonHours: 24, hourlyAt: time => {
+      const index = indices.get(time)
+      return Number.isInteger(index) && index >= 0 ? values[index] ?? null : null
+    } })
   }
-  return out
+  // Legacy point responses have a Bangkok-local start and no frame axis.
+  const start = typeof startLocal === 'string' ? Date.parse(startLocal + '+07:00') : NaN
+  if (!Number.isFinite(start)) return []
+  return buildHazeBlocks({ asOfMs: nowMs, horizonHours: 24, hourlyAt: time => values[(time - start) / HOUR] ?? null })
+}
+
+function forecastInterval(block) {
+  const locale = store.lang === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB'
+  const zone = { timeZone: 'Asia/Bangkok' }
+  const date = new Intl.DateTimeFormat(locale, { ...zone, day: 'numeric', month: 'short' })
+  const clock = new Intl.DateTimeFormat(locale, { ...zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const day = date.format(block.startMs), lastDay = date.format(block.endMs)
+  return `${day} ${clock.format(block.startMs)}–${day === lastDay ? '' : lastDay + ' '}${clock.format(block.endMs)}`
 }
 
 export async function renderTimeOfDay(province) {
   if (!province?.code) return null
-  let j
-  try { j = await getJson(`/api/forecast?code=${province.code}`, 5 * 60_000) } catch { j = null }
-  const segs = nextBlocks(j?.hourly?.values, j?.hourly?.start_local)
-  if (segs.length < 2) return null
-  // Find best (lowest) and worst (highest) hour
-  const best = segs.reduce((a, b) => (a.pm25 <= b.pm25 ? a : b))
-  const worst = segs.reduce((a, b) => (a.pm25 >= b.pm25 ? a : b))
-  // Render
+  const code = encodeURIComponent(province.code)
+  let payload
+  try { payload = await getJson(`/api/forecast?code=${code}`, 5 * 60_000) } catch { payload = null }
+  const hourly = payload?.hourly, now = Date.now()
+  const blocks = hourly && !freshness({ available: true, ...hourly }, now, PM_MAX_AGE)
+    ? nextBlocks(hourly.values, hourly.start_local, now, hourly.frames) : []
+  const basis = {
+    none: tr(' · ค่าดิบ', ' · raw'),
+    province: tr(' · ปรับค่าระดับจังหวัด', ' · province adjustment'),
+    national: tr(' · ปรับค่าระดับประเทศ', ' · national adjustment'),
+  }[hourly?.bias_scope] ?? ''
   const head = el('div', { class: 'citizen-section-head' },
-    el('span', {}, tr('🕐 ช่วงเวลาที่ดีที่สุดใน 24 ชม.', '🕐 Best time, next 24 h')),
-    el('span', { class: 'citizen-section-sub' }, tr('พยากรณ์รายชั่วโมง CAMS ปรับตามเครื่องวัดในพื้นที่', 'hourly CAMS forecast, adjusted to local sensors')))
-  const bar = el('div', { class: 'citizen-tod-bar' },
-    ...segs.map((s) => {
-      const c = s.pm25 < 25 ? '#00933C' : s.pm25 < 37.5 ? '#F0B400' : s.pm25 < 75 ? '#E86A10' : '#7A1F2B'
-      return el('div', { class: 'citizen-tod-cell', style: `background:${c}` },
-        el('div', { class: 'citizen-tod-cell-lbl' }, tr(s.label_th, s.label_en)),
-        el('div', { class: 'citizen-tod-cell-num' }, `${Math.round(s.pm25)}`),
-      )
-    }),
-  )
-  // Plain-language takeaway
-  const advice = el('div', { class: 'citizen-tod-advice' },
-    el('div', { class: 'citizen-tod-advice-best' },
-      el('span', { class: 'citizen-tod-advice-lbl' },
-        tr('ช่วงที่อากาศดีที่สุด: ', 'Best window: ')),
-      el('strong', {}, tr(best.label_th, best.label_en)),
-      el('span', {}, ` · ${Math.round(best.pm25)} µg/m³`),
-    ),
-    el('div', { class: 'citizen-tod-advice-worst' },
-      el('span', { class: 'citizen-tod-advice-lbl' },
-        tr('ช่วงที่อากาศแย่ที่สุด: ', 'Worst window: ')),
-      el('strong', {}, tr(worst.label_th, worst.label_en)),
-      el('span', {}, ` · ${Math.round(worst.pm25)} µg/m³`),
-    ),
-  )
-  const out = el('div', { class: 'citizen-tod-wrap' })
-  out.append(head, bar, advice)
-  return out
+    el('span', {}, tr('ฝุ่นใน 24 ชม. ข้างหน้า', 'PM2.5 over the next 24 hours')),
+    el('span', { class: 'citizen-section-sub' },
+      tr('จุดตัวแทนจังหวัด CAMS · เฉลี่ย 3 ชม. · เวลาไทย', 'CAMS province sample · 3-hour means · ICT') + basis))
+  const modelDays = blocks.length
+    ? el('table', { class: 'citizen-tod-table' },
+        el('thead', {}, el('tr', {},
+          el('th', { scope: 'col' }, tr('ช่วงเวลา', 'Interval')),
+          el('th', { scope: 'col' }, 'µg/m³'))),
+        el('tbody', {}, blocks.map(block => el('tr', {},
+          el('th', { scope: 'row' }, forecastInterval(block)),
+          el('td', { class: block.elevated ? 'citizen-tod-elevated' : undefined },
+            block.pm ? fmtNum(block.pm.value, 1) : tr('ข้อมูลขาด', 'Missing'))))))
+    : el('p', { class: 'citizen-tod-note' }, tr('ข้อมูลแบบจำลองรายชั่วโมงไม่พร้อมหรือหมดอายุ', 'Hourly model data is unavailable or expired.'))
+  const map = el('a', { class: 'citizen-tod-link', href: `/region.html?haze=1&province=${code}` },
+    tr('ดูช่วงเวลาฝุ่นและแผนที่ →', 'Open haze outlook and map →'))
+  return el('div', { class: 'citizen-tod-wrap' }, head, modelDays, map)
 }
 
-// ── 7. TOMORROW'S OUTLOOK — EARLY-WARNING CALLOUT ─────────────────────────
-
-// /api/forecast includes the +24h PM2.5. When tomorrow is forecast
-// to be in a worse band than today, that's the single most important
-// signal we can give a parent or an outdoor worker: a chance to
-// prepare (buy N95 today, plan indoor activities, reschedule the
-// school field trip). The callout is hidden when tomorrow is the
-// same band or better — no point nagging people with "good news".
+// ── 7. DAILY WATCH SCORE ──────────────────────────────────────────────────
 export async function renderTomorrowOutlook(province) {
   if (!province?.code) return null
-  let forecast
-  try {
-    const j = await getJson(`/api/forecast?code=${province.code}`, 5 * 60_000)
-    forecast = (j?.provinces ?? []).find((p) => String(p.code) === String(province.code))
-  } catch { forecast = null }
-  if (!forecast?.scores) return null
-  // CAMS windows are calendar days: p24h = TODAY, p48h = TOMORROW,
-  // p72h = the day after (see /api/forecast horizons). Reading p24h as
-  // "tomorrow" compared today with today. The server bias-corrects CAMS to
-  // local sensors, so comparing against the live score is fair.
-  const today = forecast.scores.now
-  const bandToday = bandFor(today)
-  const bandTomorrow = bandFor(forecast.scores.p48h)
-  const bandDayAfter = bandFor(forecast.scores.p72h)
-  // Only show the callout if tomorrow (or the day after) is a worse band
-  // than today. "Equal" is not interesting; "better" is reassurance that
-  // lives in the time-of-day forecast. The callout is the "I need to do
-  // something today" signal.
-  if (!worseThan(bandTomorrow, bandToday) && !worseThan(bandDayAfter, bandToday)) return null
-  const band24 = worseThan(bandTomorrow, bandToday) ? bandTomorrow : bandDayAfter
-  // Build a "what to prepare today" list
-  const prepItems = prepForBand(band24)
-  const out = el('div', { class: 'citizen-tomorrow-wrap' },
-    el('div', { class: 'citizen-section-head' },
-      el('span', { 'aria-hidden': 'true' }, '⚠️ '),
-      band24 === bandTomorrow
-        ? tr('พรุ่งนี้อากาศจะแย่ลง', 'tomorrow the air will be worse')
-        : tr('มะรืนนี้อากาศจะแย่ลง', 'the day after tomorrow the air will be worse')),
+  let payload
+  try { payload = await getJson(`/api/forecast?code=${encodeURIComponent(province.code)}`, 5 * 60_000) } catch { return null }
+  const forecast = (payload?.provinces ?? []).find(p => String(p.code) === String(province.code))
+  const scores = forecast?.scores
+  if (!Number.isFinite(scores?.now)) return null
+  const available = availableForecastDays(forecast.forecast, payload.target_dates)
+  const bandToday = bandFor(scores.now)
+  const future = [scores.p24h, scores.p48h, scores.p72h]
+  const futureIndex = [1, 2].find(index =>
+    available[index] && Number.isFinite(future[index]) && worseThan(bandFor(future[index]), bandToday))
+  if (futureIndex === undefined) return null
+  const futureBand = bandFor(future[futureIndex])
+  const title = futureIndex === 1
+    ? tr('พรุ่งนี้คะแนนเฝ้าระวังสูงขึ้น', 'Higher watch score tomorrow')
+    : tr('มะรืนนี้คะแนนเฝ้าระวังสูงขึ้น', 'Higher watch score the day after tomorrow')
+  return el('div', { class: 'citizen-tomorrow-wrap' },
+    el('div', { class: 'citizen-section-head' }, title),
+    el('p', { class: 'citizen-watch-method' },
+      tr('คะแนนคัดกรองรายวันปรับตามผลของฝนที่คาดไว้', 'Daily heuristic score with a forecast rain adjustment.')),
     el('div', { class: 'citizen-tomorrow-band' },
-      el('span', { class: 'citizen-tomorrow-band-arrow' }, '→'),
       el('span', { class: `citizen-tomorrow-band-tag b-${bandToday}` }, tr(BAND_TH[bandToday], BAND_EN[bandToday])),
       el('span', { class: 'citizen-tomorrow-band-arrow' }, '→'),
-      el('span', { class: `citizen-tomorrow-band-tag b-${band24}` }, tr(BAND_TH[band24], BAND_EN[band24])),
-    ),
-    el('div', { class: 'citizen-tomorrow-prep-head' },
-      tr('เตรียมตัววันนี้:', 'Prepare today:')),
+      el('span', { class: `citizen-tomorrow-band-tag b-${futureBand}` }, tr(BAND_TH[futureBand], BAND_EN[futureBand])),
+      el('time', { datetime: payload.target_dates[futureIndex] }, payload.target_dates[futureIndex])),
+    el('div', { class: 'citizen-tomorrow-prep-head' }, tr('เตรียมตัววันนี้', 'Prepare today')),
     el('ul', { class: 'citizen-tomorrow-prep-list' },
-      ...prepItems.map((p) => el('li', {}, tr(p.th, p.en)))),
-  )
-  return out
+      prepForBand(futureBand).map(item => el('li', {}, tr(item.th, item.en)))))
 }
 
 const BAND_RANK = { normal: 0, low: 1, watch: 2, elevated: 3, high: 4 }
@@ -762,7 +725,7 @@ function worseThan(a, b) {
 function prepForBand(band) {
   if (band === 'high') return [
     { th: 'ซื้อ N95 วันนี้ (ร้านยา/ออนไลน์)', en: 'Buy N95 today (pharmacy / online)' },
-    { th: 'เปลี่ยนแผน: งดกิจกรรมกลางแจ้งพรุ่งนี้', en: 'Cancel outdoor plans tomorrow' },
+    { th: 'วางแผนเลื่อนกิจกรรมกลางแจ้งในวันที่เฝ้าระวัง', en: 'Plan to reschedule outdoor activities on that date' },
     { th: 'เตรียมอาหาร/น้ำดื่มไว้ในบ้าน — ลดการออกนอก', en: 'Stock food/water at home — minimize outings' },
     { th: 'ตรวจเครื่องฟอกอากาศ — เปลี่ยนฟิลเตอร์ถ้าเก่า', en: 'Check air purifier — replace old filter' },
   ]
@@ -773,7 +736,7 @@ function prepForBand(band) {
   ]
   if (band === 'watch') return [
     { th: 'เช็ค N95 ที่บ้าน — ถ้าไม่มี ซื้อติดไว้', en: 'Check N95 at home — buy one if you don\'t have it' },
-    { th: 'ติดตามค่าฝุ่นเช้าพรุ่งนี้ก่อนออกจากบ้าน', en: 'Check tomorrow morning\'s PM2.5 before going out' },
+    { th: 'ติดตามค่าฝุ่นในเช้าวันนั้นก่อนออกจากบ้าน', en: 'Check PM2.5 that morning before going out' },
   ]
   return []
 }

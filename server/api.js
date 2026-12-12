@@ -1,13 +1,11 @@
 import { alignForecastRows, bangkokDate, forecastDates } from './forecastDays.js'
 import { relevantNewsRow } from './newsRelevance.js'
-import { createRegionalOverviewReader } from './regionalOverviewCache.js'
-import { regionalWind } from './sources/regional-wind.js'
-import { regionalFlood } from './regionalFlood.js'
-import { regionalFires } from './regionalFires.js'
+import { createRegionalHazeOverviewReader } from './regionalOverview.js'
+import { dailyProvinceWeather } from './regionalHazeContext.js'
+import { provinceHourlyWeather } from './sources/province-hourly-weather.js'
 import { pmObservationCoverage } from './observationCoverage.js'
 import { allProvinces } from './provinces.js'
-import { pollutionOutlook } from './pollutionOutlook.js'
-import { COUNTRIES, REGIONAL_RESOURCES, readSingapore, thailandRows, observationStatus } from './region.js'
+import { pollutionOutlook, provincePollutionHours } from './pollutionOutlook.js'
 import { burnAreaPayload } from './burnArea.js'
 // JSON + SSE API surface consumed by the dashboard frontend.
 import { json, readBody, prebuild, sendPrebuilt, sendFile, SECURITY_HEADERS } from './http.js'
@@ -60,7 +58,6 @@ import { forecastBias } from './forecastBias.js'
 import { computeSmoke, SMOKE_METHOD } from './smoke.js'
 import { hazeEvidence } from './vision/hazeEvidence.js'
 import { aerosolProfile, guidanceFor, AEROSOL_METHOD } from './aerosol.js'
-import { CAMS_HOURLY_KEY } from './sources/openmeteo-aq.js'
 
 /** Fold Effective Harm onto each risk province row (Danger-style join). */
 function foldHarm(provinces, harmEngine) {
@@ -325,7 +322,7 @@ function summarizeDataFreshness(sources) {
   }
 }
 
-export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, harm, causes, patterns, rag, faq, line, telegram, telegramBroadcaster, science, startedAt }) {
+export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, harm, causes, patterns, rag, faq, line, telegram, telegramBroadcaster, science, startedAt, regionalDependencies }) {
   // The model outlook, cached in memory for ten minutes. The underlying
   // CAMS run is issued every few hours, so a short cache costs nothing and
   // keeps the map's horizon from re-reading the grid on every click.
@@ -336,25 +333,15 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
   const seriesDailyCache = new Map()
   let outlookCache = { at: 0, payload: null }
   const readOutlook = () => {
-    if (outlookCache.payload?.available && Date.now() - outlookCache.at < 10 * 60_000) return outlookCache.payload
-    const payload = pollutionOutlook(db, forecastBias(db, { cachedOnly: true }))
-    if (payload.available) outlookCache = { at: Date.now(), payload }
+    const now = Date.now()
+    if (outlookCache.payload?.available && now - outlookCache.at < 10 * 60_000
+        && now <= Date.parse(outlookCache.payload.expires_at)) return outlookCache.payload
+    const payload = pollutionOutlook(db, forecastBias(db, { cachedOnly: true }), now)
+    if (payload.available) outlookCache = { at: now, payload }
     else outlookCache = { at: 0, payload: null }
     return payload
   }
-  const readRegionalOverview = createRegionalOverviewReader(db, async () => {
-      const sg = await readSingapore()
-      const observations = [...thailandRows(airStationsNow(db)), ...sg.readings.map(r => ({ ...r, status: observationStatus(r.observed_at) }))]
-      return {
-        generated_at: new Date().toISOString(), countries: COUNTRIES, resources: REGIONAL_RESOURCES,
-        pollution_outlook: pollutionOutlook(db, forecastBias(db, { cachedOnly: true })),
-        observations, singapore: { available: sg.available, fetched_at: sg.fetched_at, error: sg.error },
-        regional_wind: regionalWind(db),
-        fires: regionalFires(db),
-        flood: regionalFlood(db),
-        method: 'Partial regional overview, not a harmonized country ranking. Native averaging periods differ. Missing data is unknown. Stale means older than 90 minutes. No national indices are converted or blended.',
-      }
-  })
+  const readRegionalOverview = createRegionalHazeOverviewReader(db, regionalDependencies)
   return {
     'GET /api/sensors/health': (req, res, url) => {
       const h = sensorHealth(db)
@@ -884,9 +871,10 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
     // trend zeroes out (unknowable at horizon). Same formula as the live
     // indicator — we just swap inputs.
     'GET /api/forecast': (req, res, url) => {
+      const asOf = Date.now()
       const risk = riskEngine.get()
       const onlyCode = url?.searchParams?.get('code') ?? null
-      const dates = forecastDates()
+      const dates = forecastDates(asOf)
       const horizons = [
         // CAMS is requested in Bangkok time, so its three windows are the
         // calendar days today / tomorrow / the day after — not now+24h.
@@ -909,14 +897,14 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
       // 2026-09-25 run was served as today / tomorrow / the day after while
       // /api/washout (which does filter) said there was no forecast at all
       // (audit 2026-09-28). A stale forecast is worse than none: it has dates.
-      const fcCutoff = new Date(Date.now() + 7 * 3600_000 - 13 * 3600_000).toISOString().slice(0, 16)
+      const fcCutoff = new Date(asOf + 7 * 3600_000 - 13 * 3600_000).toISOString().slice(0, 16)
       const fcRows = alignForecastRows(db.all(
         `SELECT l.source, l.station_key AS province_code, l.metric, l.value, l.obs_time
          FROM latest l
          WHERE l.obs_time >= ?
            AND ((l.source = 'openmeteo_aq' AND l.metric IN ('pm25_fc_24h','pm25_fc_48h','pm25_fc_72h'))
              OR (l.source = 'openmeteo' AND l.metric IN ('precip_fc_d0','precip_fc_d1','precip_fc_d2','precip_prob_d0','precip_prob_d1','precip_prob_d2')))`,
-        fcCutoff))
+        fcCutoff), asOf)
       const byProv = new Map()
       const bias = forecastBias(db)
       for (const r of fcRows) {
@@ -973,26 +961,19 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
         .filter((p) => p.forecast.available[2] && p.delta > 0)
         .sort((a, b) => b.delta - a.delta)
         .slice(0, 5)
-      // ?code= → also the province's bias-corrected HOURLY series, for the
-      // citizen "best time" card. Only for one province: keeps the all-
-      // provinces payload the size it was. Stale (>13 h) series are dropped.
-      let hourly = null
-      if (onlyCode) {
-        try {
-          const h = JSON.parse(db.kvGet(CAMS_HOURLY_KEY) ?? 'null')
-          const raw = h?.byCode?.[onlyCode]
-          if (Array.isArray(raw) && Date.now() - Date.parse(h.issued_at) < 13 * 3600_000) {
-            hourly = { start_local: h.start_local, issued_at: h.issued_at, values: raw.map((v) => bias.adjust(onlyCode, v)) }
-          }
-        } catch { hourly = null }
-      }
+      // Point forecasts use the same cached hourly evidence as Regional.
       json(res, 200, {
-        fetched_at: new Date().toISOString(),
+        fetched_at: new Date(asOf).toISOString(),
         horizons,
         target_dates: dates,
         provinces,
         escalators,
-        ...(onlyCode ? { hourly } : {}),
+        ...(onlyCode ? {
+          haze_schema_version: 1,
+          hourly: provincePollutionHours(db, onlyCode, bias, asOf),
+          province_weather: provinceHourlyWeather(db, asOf, onlyCode),
+          daily_weather: dailyProvinceWeather(db, asOf, onlyCode),
+        } : {}),
         method_th: 'คะแนนเฝ้าระวัง = 0.40·PM2.5 + 0.10·มลพิษอื่น + 0.15·แนวโน้ม + 0.20·พยากรณ์ + 0.15·การระบายอากาศ โดย PM2.5 ถูกแทนที่ด้วยค่าพยากรณ์ CAMS รายวัน (ปรับให้ตรงกับเครื่องวัดในพื้นที่ ด้วยอัตราส่วนค่าจริง/ค่าแบบจำลอง 14 วันล่าสุดของแต่ละจังหวัด — CAMS ดิบอ่านต่ำกว่าจริง ~1.5 เท่า) หักส่วนที่ฝนคาดว่าจะล้างออก',
         method_en: 'Watch score = 0.40·PM2.5 + 0.10·pollutants + 0.15·trend + 0.20·forecast + 0.15·ventilation, with ground PM2.5 swapped for the CAMS daily forecast — scaled to local sensors (each province\'s 14-day ground/CAMS ratio; raw CAMS reads ~1.5× low here) — and discounted by expected rain washout',
         disclaimer_th: 'ดัชนีบ่งชี้ ไม่ใช่แบบจำลองพยากรณ์ — มลพิษอื่น/การระบายอากาศคงที่ตามเวลาปัจจุบัน',

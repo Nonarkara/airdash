@@ -115,9 +115,9 @@ export default {
       provinces.forEach((p, i) => {
         const h = hourlyByRun(results[i], i)
         const values = h && validHours(h, 'pm2_5')
-        if (Array.isArray(values)) byCode[p.province_code] = values.map((v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null))
+        if (Array.isArray(values)) byCode[p.province_code] = values.map((v) => Number.isFinite(v) && v >= 0 ? v : null)
       })
-      db.kvSet(CAMS_HOURLY_KEY, JSON.stringify({ issued_at: fetched_at, start_local: `${baseDay}T00:00`, byCode }))
+      db.kvSet(CAMS_HOURLY_KEY, JSON.stringify({ issued_at: fetched_at, fetched_at, start_local: `${baseDay}T00:00`, byCode }))
     } catch { /* best effort — daily means above are the contract */ }
 
     // Forecast warnings on the bias-corrected values (raw CAMS reads ~1.5×

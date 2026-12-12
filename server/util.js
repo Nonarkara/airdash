@@ -113,10 +113,10 @@ async function bodyTextSafe(res) {
 const MAX_RETRIES = 3
 const isTransient = (msg) => /aborted|timeout|fetch failed/i.test(msg)
 
-async function fetchWithPolicy(url, { timeoutMs, headers, accept, parse }) {
+async function fetchWithPolicy(url, { timeoutMs, headers, accept, parse, maxRetries = MAX_RETRIES }) {
   assertQuotaOpen(url)
   let lastError
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const res = await fetch(url, {
         signal: AbortSignal.timeout(timeoutMs),
@@ -128,7 +128,7 @@ async function fetchWithPolicy(url, { timeoutMs, headers, accept, parse }) {
           markQuotaExhausted(url)
           throw new Error(`daily quota exhausted for ${hostOf(url)}`)
         }
-        if (attempt < MAX_RETRIES) {
+        if (attempt < maxRetries) {
           const retryAfter = parseInt(res.headers?.get?.('retry-after') ?? '', 10)
           const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
             ? Math.min(retryAfter * 1000, 60_000) : 2000 * Math.pow(2, attempt)
@@ -148,7 +148,7 @@ async function fetchWithPolicy(url, { timeoutMs, headers, accept, parse }) {
       lastError = err
       const msg = String(err?.message ?? err)
       if (/daily quota exhausted/i.test(msg)) throw err   // terminal — never retry
-      if (attempt < MAX_RETRIES && isTransient(msg)) {
+      if (attempt < maxRetries && isTransient(msg)) {
         const waitMs = 2000 * Math.pow(2, attempt)
         log('warn', 'fetch transient error, retrying', { url: url.slice(0, 120), attempt, waitMs })
         await new Promise((r) => setTimeout(r, waitMs))
@@ -160,8 +160,8 @@ async function fetchWithPolicy(url, { timeoutMs, headers, accept, parse }) {
   throw lastError
 }
 
-export function fetchJson(url, { timeoutMs = CONFIG.fetchTimeoutMs, headers = {} } = {}) {
-  return fetchWithPolicy(url, { timeoutMs, headers, accept: 'application/json', parse: (r) => r.json() })
+export function fetchJson(url, { timeoutMs = CONFIG.fetchTimeoutMs, headers = {}, maxRetries = MAX_RETRIES } = {}) {
+  return fetchWithPolicy(url, { timeoutMs, headers, maxRetries, accept: 'application/json', parse: (r) => r.json() })
 }
 
 export function fetchText(url, { timeoutMs = CONFIG.fetchTimeoutMs, headers = {} } = {}) {

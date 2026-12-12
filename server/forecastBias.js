@@ -98,10 +98,12 @@ export function forecastBias(db, { cachedOnly = false } = {}) {
   }
   const { byCode, national } = c.ratios
   const ratioFor = (code) => byCode.get(String(code)) ?? national
+  const adjustUnrounded = (code, v) => Number.isFinite(v) ? correct(v, ratioFor(code)) : v ?? null
   return {
     ratioFor,
+    adjustUnrounded,
     /** Bias-corrected value (null stays null). */
-    adjust: (code, v) => (v === null || v === undefined || !Number.isFinite(v) ? v ?? null : round1(correct(v, ratioFor(code)))),
+    adjust: (code, v) => Number.isFinite(v) ? round1(adjustUnrounded(code, v)) : v ?? null,
     national,
     provinces: byCode.size,
   }

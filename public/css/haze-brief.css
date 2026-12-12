@@ -1,0 +1,204 @@
+.haze-summary, .haze-timeline {
+  --haze-cursor: var(--th-deep);
+  --haze-rain: var(--rain);
+  --haze-screening: var(--ink-mid);
+  min-width: 0;
+  max-width: 65ch;
+  line-height: 1.35;
+}
+.haze-summary .haze-place {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 .1em;
+}
+.haze-place small { color: var(--ink-mid); font-size: .75rem; font-weight: 400; margin-inline-start: .2rem; }
+.haze-summary p, .haze-timeline p { margin: .32em 0; }
+.haze-summary .haze-current {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  font-size: 1rem;
+}
+.haze-current strong {
+  font-size: clamp(2rem, 3vw, 2.65rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.haze-summary .haze-no-report { font-size: 1.26rem; font-weight: 600; }
+.haze-summary .haze-current-meta, .haze-disagreement {
+  color: var(--ink-mid);
+  font-size: .875rem;
+}
+.haze-summary .haze-change { margin-top: .45em; }
+.haze-recheck strong { color: var(--th-red); font-weight: 600; }
+.haze-timeline { margin: .7rem 0 0; }
+.haze-time-nav {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  text-align: center;
+}
+.haze-time-nav output { font-variant-numeric: tabular-nums; }
+.haze-time-nav button {
+  min-width: 44px;
+  margin: 0;
+  padding: 0;
+  font-size: 1.625rem;
+  text-align: center;
+}
+.haze-time-nav button:disabled { opacity: .45; cursor: default; }
+.haze-chart {
+  --haze-axis-width: 50px;
+  --haze-date-row: 39px;
+  --haze-pm-row: 53px;
+  --haze-wind-row: 25px;
+  --haze-rain-row: 31px;
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-block: 1px solid var(--rule);
+  scrollbar-color: var(--ink-mid) var(--paper);
+}
+.haze-axis, .haze-column {
+  display: grid;
+  grid-template-rows: var(--haze-date-row) var(--haze-pm-row) var(--haze-wind-row) var(--haze-rain-row);
+  align-items: stretch;
+}
+.haze-axis {
+  flex: 0 0 var(--haze-axis-width);
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  background: var(--paper);
+  border-inline-end: 1px solid var(--rule);
+  font-size: .76rem;
+  line-height: 1.05;
+  font-weight: 600;
+}
+.haze-axis span {
+  align-content: center;
+  padding-inline: .32rem .15rem;
+}
+.haze-axis span:last-child { color: var(--haze-rain); }
+.haze-columns { display: flex; flex: 1; }
+.haze-chart .haze-column {
+  --column-edge: transparent;
+  flex: 1 0 49px;
+  min-width: 49px;
+  position: relative;
+  padding: 0;
+  margin: 0;
+  min-height: auto;
+  border-radius: 0;
+  border: 0;
+  border-inline-start: 1px solid var(--column-edge);
+  font-size: .8rem;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.haze-chart .haze-column:first-child { --column-edge: var(--rule); }
+.haze-chart .haze-day-start { --column-edge: var(--rule); }
+.haze-chart .haze-column[aria-pressed=true] { background: var(--well); z-index: 1; }
+.haze-chart .haze-column[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  border-inline-start: 2px solid var(--haze-cursor);
+  pointer-events: none;
+}
+.haze-chart .haze-column:focus-visible { outline-offset: -3px; z-index: 1; }
+.haze-column .haze-tick { display: grid; place-content: center; gap: .1em; }
+.haze-tick > span { color: var(--ink-mid); }
+.haze-chart .haze-column[aria-pressed=true] .haze-tick { background: var(--well-dim); font-weight: 600; z-index: 1; }
+.haze-plot {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  border-bottom: 1px solid var(--rule);
+}
+.haze-plot-pm::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--haze-screening-height);
+  border-bottom: 1px dashed var(--haze-screening);
+  pointer-events: none;
+}
+.haze-plot-wind { align-items: center; gap: .18em; }
+.haze-bar {
+  position: absolute;
+  inset-block-end: 0;
+  height: var(--haze-bar-size);
+  width: calc(100% - 16px);
+}
+.haze-bar > span {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  z-index: 1;
+}
+.haze-pm-bar { background: var(--haze-pm-fill); }
+.haze-report-bar { border: 2px solid var(--ink); border-bottom: 0; }
+.haze-rain-bar { background: var(--haze-rain); }
+.haze-gap { align-self: center; color: var(--ink-mid); }
+.haze-zero { color: var(--ink); font-weight: 600; line-height: 1; padding: 0 1px; }
+.haze-zero.haze-rain-bar { color: var(--haze-rain); }
+.haze-zero.haze-pm-bar, .haze-zero.haze-rain-bar, .haze-zero.haze-report-bar { border: 0; background: transparent; }
+.haze-timeline-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .75rem;
+  padding-block: .3rem;
+  color: var(--ink-mid);
+  font-size: .8rem;
+}
+.haze-timeline-key > button {
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.haze-coverage, .haze-sample, .haze-rain-note { font-size: .875rem; }
+.haze-timeline .haze-sample { margin: .5rem 0; }
+.haze-sample span { display: block; color: var(--ink-mid); }
+.haze-comparison { margin: .8rem 0; font-size: .875rem; }
+.haze-comparison h3 { font-size: 1rem; margin: 0; }
+.haze-pair-letter { color: var(--ink-mid); font-weight: 600; }
+.haze-comparison dl { margin: .35rem 0; }
+.haze-comparison dl > div {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 1fr) minmax(0, 1.7fr);
+  gap: .35rem;
+  padding: .25rem 0;
+}
+.haze-comparison dt { font-weight: 600; }
+.haze-comparison dd { margin: 0; }
+.haze-comparison dd span { display: block; color: var(--ink-mid); }
+.haze-detail { border-block-start: 1px solid var(--rule); font-size: .875rem; }
+.haze-detail summary { font-weight: 600; padding-block: .55rem; }
+.haze-table-scroll { max-width: 100%; overflow-x: auto; }
+.haze-detail table { width: 100%; min-width: 34rem; border-collapse: collapse; }
+.haze-detail caption { text-align: left; padding: .35rem 0; }
+.haze-detail td, .haze-detail th {
+  padding: .5rem .35rem;
+  border-block-end: 1px solid var(--rule);
+  vertical-align: top;
+  text-align: left;
+}
+.haze-evidence { overflow-wrap: anywhere; }
+.haze-evidence h4 { margin: .8rem 0 .25rem; font-size: .95rem; }
+.haze-evidence ul, .haze-evidence ol { margin: .4rem 0 .6rem; padding-inline-start: 1.2rem; }
+.haze-evidence li { margin: .18rem 0; }
+.haze-receipt:last-of-type { margin-block-end: .45rem; }
+@media (prefers-color-scheme: dark) {
+  .haze-summary, .haze-timeline { --haze-cursor: var(--th-sage); }
+}

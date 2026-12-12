@@ -136,7 +136,7 @@ check('the slot is filled AFTER every listener is attached, never before',
   slotAt > at(/\[data-plan-province\]'\)\.onchange/) && slotAt > at(/\[data-view\]'\]\)\.onclick/),
   `slot at ${slotAt}, onchange at ${at(/\[data-plan-province\]'\)\.onchange/)}, onclick at ${at(/\[data-view\]'\]\)\.onclick/)}`)
 check('a missing slot cannot throw the whole panel away',
-  /if \(slot\) slot\.outerHTML/.test(drawBody), 'outerHTML on null would abort the remaining wiring')
+  /if \(aerosolSlot\) \{[\s\S]*aerosolSlot\.outerHTML = strip/.test(drawBody), 'outerHTML on null would abort the remaining wiring')
 // Bounded to the province loader only: a greedy match reaches past it and finds
 // the AERONET fetch, which is exactly the coupling this check exists to catch.
 const evidencePromise = src.match(/Promise\.allSettled\(\[[^\]]*\]/)?.[0] ?? ''
@@ -232,13 +232,15 @@ check('the science payload is fetched', /\/api\/science/.test(src))
 check('the science fetch is NOT inside the province evidence promise',
   (src.match(/Promise\.allSettled\(\[[^\]]*\]/)?.[0] ?? '').includes('/api/science') === false,
   'a science outage must not make the panel declare its evidence incomplete')
+check('drawing the controls precedes waiting for province particle detail',
+  loadBody.indexOf('await science') > loadBody.indexOf("querySelector('[data-plan-province]').onchange"))
 check('a failed science fetch degrades instead of throwing',
   /\.catch\(\(\) => \{ science = \{ provinces: \[\] \}/.test(src))
 check('the measured size is looked up by the SELECTED province code',
-  /measuredByCode\.get\(selected\)/.test(loadBody),
+  /const code = p\.province_code[\s\S]*find\(item => String\(item\.code\) === code\)\?\.particle/.test(loadBody),
   'the reading must belong to the province on screen')
 check('the measured strip is preferred and the optical signal is the FALLBACK',
-  /measuredSizeStrip\(measuredByCode\.get\(selected\)\)\s*\|\|\s*await aerosolStrip\(\)/.test(loadBody),
+  /measuredSizeStrip\(measured\)\s*\|\|\s*await aerosolStrip\(\)/.test(loadBody),
   'one question must get one answer')
 check('the two strips are never rendered together',
   !/measuredSizeStrip\([^)]*\)\s*\+\s*await aerosolStrip\(\)/.test(loadBody))

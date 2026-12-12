@@ -1,5 +1,5 @@
-import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.145'
-import { forecastValue } from '../forecastDate.js?v=2.4.145'
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
+import { forecastValue } from '../forecastDate.js?v=2.4.146'
 // Compare Places — the redesigned split view.
 //
 // Superpower: open the overlay and IMMEDIATELY see the hottest provinces
@@ -10,11 +10,11 @@ import { forecastValue } from '../forecastDate.js?v=2.4.145'
 //   - Data bar sorted by score — hottest first, with Δ vs #1
 //   - Band colors use the real keys (normal/low/watch/elevated/high)
 
-import { on, store } from '../state.js?v=2.4.145'
-import { tr, BAND } from '../i18n.js?v=2.4.145'
-import { fmtNum, escapeHtml } from '../fmt.js?v=2.4.145'
-import { getJson } from '../cache.js?v=2.4.145'
-import { windRowText } from '../wind.js?v=2.4.145'
+import { on, store } from '../state.js?v=2.4.146'
+import { tr, BAND } from '../i18n.js?v=2.4.146'
+import { fmtNum, escapeHtml } from '../fmt.js?v=2.4.146'
+import { getJson } from '../cache.js?v=2.4.146'
+import { windRowText } from '../wind.js?v=2.4.146'
 
 const TYPE_ICON = {
   province: '🏛', district: '🏘', subdistrict: '🏡',
