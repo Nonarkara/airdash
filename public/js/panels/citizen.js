@@ -1,6 +1,6 @@
-import { forecastValue } from '../forecastDate.js?v=2.4.144'
-import { currentPmReading, displayPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.144'
-import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.144'
+import { forecastValue } from '../forecastDate.js?v=2.4.145'
+import { currentPmReading, displayPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.145'
+import { readPreference, writePreference, removePreference } from '../preferences.js?v=2.4.145'
 // Citizen-mode panel — what ordinary people need to see in 30 seconds.
 // Surfaces the four questions that matter during a dust episode:
 //   1. Am I safe right now?          → JMA verb at the top
@@ -18,21 +18,21 @@ import { readPreference, writePreference, removePreference } from '../preference
 // guide, symptom checker, time-of-day forecast, and migrant worker
 // safety phrases). All of them are bilingual (TH + EN) and degrade
 // gracefully when the science/forecast API hasn't loaded yet.
-import { on, store, emit } from '../state.js?v=2.4.144'
-import { tr, BAND, pm25Level } from '../i18n.js?v=2.4.144'
-import { LEVEL_BAND } from '../headline.js?v=2.4.144'
-import { el, fmtNum, ago } from '../fmt.js?v=2.4.144'
-import { getJson } from '../cache.js?v=2.4.144'
-import { flyToProvince } from '../map.js?v=2.4.144'
-import { sharePlace, copyText, shareFeedback } from '../share.js?v=2.4.144'
-import { reliefEtaLine, worseBeforeBetterChip } from './patterns-ui.js?v=2.4.144'
+import { on, store, emit } from '../state.js?v=2.4.145'
+import { tr, BAND, pm25Level } from '../i18n.js?v=2.4.145'
+import { LEVEL_BAND } from '../headline.js?v=2.4.145'
+import { el, fmtNum, ago } from '../fmt.js?v=2.4.145'
+import { getJson } from '../cache.js?v=2.4.145'
+import { flyToProvince } from '../map.js?v=2.4.145'
+import { sharePlace, copyText, shareFeedback } from '../share.js?v=2.4.145'
+import { reliefEtaLine, worseBeforeBetterChip } from './patterns-ui.js?v=2.4.145'
 import {
   renderPersonaSection, renderActionTimeline, renderMaskGuide,
   renderSymptomChecker, renderMigrantPhrases, renderTimeOfDay,
   renderTomorrowOutlook, renderTellFamily, renderPetCare, renderNoiseTrends,
-} from './citizenLife.js?v=2.4.144'
-import { weatherStripHtml } from '../weatherStrip.js?v=2.4.144'
-import { windBadgeHtml, windCaveatText } from '../wind.js?v=2.4.144'
+} from './citizenLife.js?v=2.4.145'
+import { weatherStripHtml } from '../weatherStrip.js?v=2.4.145'
+import { windBadgeHtml, windCaveatText } from '../wind.js?v=2.4.145'
 
 const MY_PROVINCE_KEY = 'ad_my_province'
 
@@ -95,7 +95,7 @@ export function initCitizen() {
           tab?.click()
           // Also auto-fly the map to that province.
           if (match.lat != null && match.lng != null) {
-            import('../map.js?v=2.4.144').then(({ flyToProvince }) => flyToProvince(match)).catch(() => {})
+            import('../map.js?v=2.4.145').then(({ flyToProvince }) => flyToProvince(match)).catch(() => {})
           }
         } catch {}
       }

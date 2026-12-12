@@ -10,13 +10,13 @@
 // provinces recede and the bad ones shout. The numbers live here, and the
 // map legend reads them from here, so the key and the map can never drift
 // apart.
-import { getJson } from '../cache.js?v=2.4.144'
-import { store, on } from '../state.js?v=2.4.144'
-import { tr, bandColor } from '../i18n.js?v=2.4.144'
-import { escapeHtml } from '../fmt.js?v=2.4.144'
-import { provinceCard } from '../paint.js?v=2.4.144'
-import { zoneStyle } from '../zone-style.js?v=2.4.144'
-import { changeStyle, outlookByProvince, stateLabel } from '../horizon.js?v=2.4.144'
+import { getJson } from '../cache.js?v=2.4.145'
+import { store, on } from '../state.js?v=2.4.145'
+import { tr, bandColor } from '../i18n.js?v=2.4.145'
+import { escapeHtml } from '../fmt.js?v=2.4.145'
+import { provinceCard } from '../paint.js?v=2.4.145'
+import { zoneStyle } from '../zone-style.js?v=2.4.145'
+import { changeStyle, outlookByProvince, stateLabel } from '../horizon.js?v=2.4.145'
 
 export function createProvinceBoundariesLayer() {
   const group = L.layerGroup()
