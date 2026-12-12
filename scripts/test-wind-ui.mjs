@@ -214,7 +214,7 @@ function citizenNodes(snapshot) {
     windBadgeHtml: wind.windBadgeHtml, windCaveatText: wind.windCaveatText,
     on() {}, emit() {}, readPreference: () => null, writePreference() {}, removePreference() {},
   })
-  vm.runInContext(stripImports(file('public/js/pm25Reading.js')) + '\n' + stripImports(file('public/js/panels/citizen.js')), ctx)
+  vm.runInContext(stripImports(file('public/js/pm25Reading.js')) + '\n' + stripImports(file('public/js/forecastDate.js')) + '\n' + stripImports(file('public/js/panels/citizen.js')), ctx)
   return withDocument(document, () =>
     vm.runInContext('render({code:"10",th:"เชียงใหม่",en:"Chiang Mai",lat:18.8,lng:98.98,band:"watch",score:55})', ctx))
 }
