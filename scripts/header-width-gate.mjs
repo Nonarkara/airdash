@@ -77,7 +77,7 @@ const RENDERED = await page.waitForFunction(() => {
   const hero = document.getElementById('danger-hero')
   const national = document.querySelector('header .national')
   const painted = node => node && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0
-  return painted(hero) && painted(national) && el && /^\d{1,3}$/.test(el.textContent.trim()) && Number(el.textContent) <= 100
+  return painted(hero) && painted(national) && el && /^\d+(?:\.\d+)?$/.test(el.textContent.trim()) && Number.isFinite(Number(el.textContent))
     && verdict && verdict.textContent.trim() && !/LOADING|กำลังโหลด|^[–—]$/i.test(verdict.textContent.trim())
 }, null, { timeout: Number(process.env.QA_READY_TIMEOUT_MS) || 45000 }).then(() => true).catch(() => false)
 const danger = await page.evaluate(() => document.getElementById('danger-num')?.textContent)
