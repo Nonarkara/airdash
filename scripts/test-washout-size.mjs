@@ -89,7 +89,8 @@ const engineDb = {
   all(sql, source) {
     if (!sql.includes('FROM latest l')) return []
     const values = source === 'openmeteo' ? [['precip_fc_d0', 10], ['precip_prob_24h', 80]] : source === 'air4thai' ? [['pm25', 40]] : []
-    return values.map(([metric,value]) => ({metric,value,province_code:'10',province_th:'กรุงเทพมหานคร',province_en:'Bangkok'}))
+    const obs_time = new Date().toISOString()
+    return values.map(([metric,value]) => ({metric,value,obs_time,province_code:'10',province_th:'กรุงเทพมหานคร',province_en:'Bangkok'}))
   },
   kvGet() { return null },
 }
