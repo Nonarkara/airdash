@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { forecastValue } from '../public/js/forecastDate.js'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 class Node {
@@ -8,6 +9,7 @@ class Node {
   append(...children) { this.children.push(...children.flat().filter(x => x != null)) }
   prepend(...children) { this.children.unshift(...children) }
   replaceChildren(...children) { this.children = children }
+  querySelectorAll() { return [] }
   setAttribute(key, value) { this.attrs[key] = value }
   get textContent() { return this.children.map(x => x instanceof Node ? x.textContent : String(x)).join('') }
 }
@@ -20,7 +22,7 @@ const context = vm.createContext({
   BAND: { normal: { en: 'Normal' }, watch: { en: 'Watch' } },
   pm25Level: () => 'good', LEVEL_NAME: { good: { en: 'Good' } },
   causeChip: () => null, causesByProvince: async () => new Map(), causeEvidenceBlock: () => null,
-  flyToProvince() {}, showProvinceDetail() {},
+  forecastValue, flyToProvince() {}, showProvinceDetail() {},
 })
 const source = readFileSync(new URL('../public/js/panels/ranking.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('export function initRanking', 'function initRanking')
 const pmSource = readFileSync(new URL('../public/js/pm25Reading.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/\bexport /g, '')

@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs'
 import { burnAreaPayload } from '../server/burnArea.js'
 import { parseCsv } from '../server/sources/burn-area.js'
 import { displayPmReading, pmReadingLabel } from '../public/js/pm25Reading.js'
-import { setLang } from '../public/js/state.js?v=2.4.144'
 import { computeSmoke } from '../server/smoke.js'
 let passed = 0
 function test(name, fn) { fn(); passed++; console.log('PASS', name) }
@@ -48,6 +47,8 @@ test('successful recent empty ingest distinguishes observed zero from missing',(
  const s=computeSmoke(smokeDb(new Date().toISOString()));assert.equal(s.available,true);assert.equal(s.fires_48h,0)
  assert.equal(s.provinces[0].level,'none');assert.equal(s.provinces[0].wind_basis,'tomorrow-forecast')
 })
+const token = readFileSync('public/ops.html', 'utf8').match(/\?v=(\d+\.\d+\.\d+)/)[1]
+const { setLang } = await import(`../public/js/state.js?v=${token}`)
 setLang('en')
 const context = vm.createContext({ store: {lang:'en'}, console, displayPmReading, pmReadingLabel })
 const fmt = readFileSync('public/js/fmt.js','utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
