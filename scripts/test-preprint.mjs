@@ -10,6 +10,7 @@
 // missing reference.
 import { readFileSync, existsSync, statSync, mkdtempSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -47,7 +48,7 @@ const redirects = rd('public/_redirects')
 ok(/^\/paper\/\*\s+\/paper\/:splat\s+200/m.test(redirects) && /^\/lib\/\*\s+\/lib\/:splat\s+200/m.test(redirects), '_redirects passes /paper and /lib through (the catch-all would serve ops.html for the PDF)')
 
 // The paper's numbers come from the analysis: rendering the template stops on any gap.
-const buildDir = process.env.AIRDASH_PAPER_BUILD_DIR || mkdtempSync('/Volumes/Data/agent-scratch/airdash-paper-check-')
+const buildDir = process.env.AIRDASH_PAPER_BUILD_DIR || mkdtempSync(join(tmpdir(), 'airdash-paper-check-'))
 const py = spawnSync('python3', ['paper/build.py', '--no-pdf'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, AIRDASH_PAPER_BUILD_DIR: buildDir } })
 if (!process.env.AIRDASH_PAPER_BUILD_DIR) rmSync(buildDir, { recursive: true, force: true })
 if (py.error) ok(false, 'python3 is required to verify the manuscript')

@@ -38,8 +38,7 @@ class PaperMethods(unittest.TestCase):
                 return self
             def fetchall(self): return self.rows
         original = (a10.live, a10.INPUTS, a10.a1.load)
-        base = Path('/Volumes/Data/agent-scratch')
-        with tempfile.TemporaryDirectory(prefix='airdash-paper-test-', dir=base) as td:
+        with tempfile.TemporaryDirectory(prefix='airdash-paper-test-') as td:
             Path(td, 'station_meta.json').write_text('{}')
             Path(td, 'station_daily.json').write_text(json.dumps([['s', '2026-10-01', 40]]))
             hours = {f'2026-10-{d:02}T{h:02}':40 for d in (1,2) for h in range(7,13)}
