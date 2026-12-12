@@ -201,7 +201,7 @@
 #operations-report { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
 .ops-report {
   --report-accent: var(--ink);
-  --report-muted: color-mix(in srgb, var(--ink) 25%, var(--paper));
+  --report-muted: color-mix(in srgb, var(--ink) 36%, var(--paper));
   max-width: 1020px; margin: 0 auto; padding: clamp(16px, 3vw, 42px) clamp(16px, 5vw, 56px) 52px;
   color: var(--ink); font-size: 16px; line-height: 1.55;
 }
@@ -318,4 +318,21 @@
   .ops-report-intro h2 { text-wrap: pretty; }
   .ops-report-intro > p:not(.ops-report-kicker) { margin-bottom: 10px; }
   .ops-report-plot { margin-top: 16px; }
+}
+
+#about-overlay:not([hidden]) { z-index: 10000; }
+.ops-report-chart-key { color: var(--ink-mid); font-size: 12px; margin: 2px 0 0; }
+.ops-report-coverage-plot { position: relative; padding-left: 28px; margin-top: 9px; }
+.ops-report-coverage-scale {
+  position: absolute; top: -7px; left: 0; width: 23px;
+  height: calc(clamp(85px, 14vw, 160px) + 14px);
+  display: flex; flex-direction: column; justify-content: space-between;
+  color: var(--ink-mid); font-size: 11px; line-height: 14px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  #about-overlay .about-owner { grid-template-columns: 52px minmax(0, 1fr); gap: 4px 11px; align-items: start; }
+  #about-overlay .about-owner .about-text { display: contents; }
+  #about-overlay .about-owner .about-portrait { grid-row: span 2; width: 52px; height: 52px; align-self: center; }
+  #about-overlay .about-owner :is(.about-role, .about-blurb) { grid-column: 1 / -1; margin-top: 3px; }
 }

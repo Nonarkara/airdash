@@ -61,11 +61,12 @@ function pmFigure(data, area) {
     : tr('ค่ากลางของค่าเฉลี่ยรายสถานี · ช่วงระหว่างเปอร์เซ็นไทล์ 25–75', 'Median of station means · range from the 25th to 75th percentile')
   return `<figure class="ops-report-figure">
     <figcaption><strong>${tr('ค่ากลาง PM2.5 รายช่วงเวลา', 'Median PM2.5 by period')}</strong><span>µg/m³</span></figcaption>
+    <p class="ops-report-chart-key">${tr('จุดทึบ = เดือนเต็ม · จุดโปร่ง = บางส่วนของเดือน', 'Filled dots = full months · open dots = partial months')}</p>
     <div class="ops-report-plot" aria-hidden="true">
       ${ticks.map(tick => `<div class="ops-report-rule" style="--at:${scale(tick, upper)}%"><span>${n(tick, 1)}</span></div>`).join('')}
       <div class="ops-report-columns" style="--periods:${samples.length}">${dots}</div>
     </div>
-    <p class="ops-report-caption">${n(stations)} ${tr('สถานีเดิมในทุกช่วง ·', 'matched stations ·')} ${thin}<br>${tr('* ข้อมูลเพียงบางส่วนของเดือน', '* Partial month')}</p>
+    <p class="ops-report-caption">${n(stations)} ${tr('สถานีเดิมในทุกช่วง ·', 'matched stations ·')} ${thin}</p>
     <details class="ops-report-disclosure"><summary>${tr('ดูตัวเลขในกราฟ', 'View chart data')}</summary>
       ${table([tr('สถานี', 'Stations'), 'P25', tr('ค่ากลาง', 'Median'), 'P75'], samples.map(({ period, median, q25, q75 }) =>
         [periodName(period), n(stations), n(q25, 2), n(median, 2), n(q75, 2)]))}
@@ -75,6 +76,7 @@ function pmFigure(data, area) {
 
 function coverageFigure(data) {
   const peak = Math.max(1, ...data.days.map(row => row.reporting))
+  const upper = Math.ceil(peak / 20) * 20
   const qualified = data.days.map(row => row.qualifying).sort((a, b) => a - b)
   const mid = (qualified.length - 1) / 2
   const typical = (qualified[Math.floor(mid)] + qualified[Math.ceil(mid)]) / 2
@@ -83,11 +85,14 @@ function coverageFigure(data) {
     return `<span style="flex:${count}">${periodName(period)}</span>`
   }).join('')
   const bars = data.days.map(row =>
-    `<span style="--seen:${scale(row.reporting, peak)}%;--qualified:${scale(row.qualifying, row.reporting || 1)}%"></span>`).join('')
+    `<span style="--seen:${scale(row.reporting, upper)}%;--qualified:${scale(row.qualifying, row.reporting || 1)}%"></span>`).join('')
   return `<figure class="ops-report-figure ops-report-coverage">
     <figcaption><strong>${tr('จำนวนสถานีที่รายงานในแต่ละวัน', 'Stations reporting each day')}</strong><span>${tr('สูงสุด', 'Peak')} ${n(peak)}</span></figcaption>
-    <div class="ops-report-bars" style="--days:${data.days.length}" aria-hidden="true">${bars}</div>
-    <div class="ops-report-months" aria-hidden="true">${dates}</div>
+    <div class="ops-report-coverage-plot" aria-hidden="true">
+      <div class="ops-report-coverage-scale">${[upper, upper / 2, 0].map(value => `<span>${n(value)}</span>`).join('')}</div>
+      <div class="ops-report-bars" style="--days:${data.days.length}">${bars}</div>
+      <div class="ops-report-months">${dates}</div>
+    </div>
     <p class="ops-report-caption"><span class="ops-report-swatch"></span> ${tr('มีอย่างน้อย 18 ชั่วโมง', 'At least 18 hourly values')} <span class="ops-report-swatch muted"></span> ${tr('รายงานบางช่วงของวัน', 'Reported fewer hours')}</p>
     <p class="ops-report-caption">${tr(`ค่ากลางรายวันอยู่ที่ ${n(typical, 1)} สถานีที่มีข้อมูลอย่างน้อย 18 ชั่วโมง`,
       `On a median day, ${n(typical, 1)} stations recorded at least 18 hourly values.`)}</p>
@@ -136,7 +141,7 @@ function render(host, data) {
       <div class="ops-report-lead">
         <div><strong>${summary}</strong><span>${tr('ค่ากลางจากเดือนเต็มแรกถึงเดือนเต็มล่าสุด', 'Median from first to latest full month')}</span></div>
         <div><strong>${n(cohort)}</strong><span>${tr('สถานีที่ใช้เทียบ', 'matched stations')}</span></div>
-        <div><strong>${n(hours)}</strong><span>${tr('ชั่วโมงสถานีที่บันทึกได้', 'station-hours recorded')}</span></div>
+        <div><strong>${n(hours)}</strong><span>${tr('ชั่วโมงสถานีจากทั้งเครือข่าย', 'station-hours across the network')}</span></div>
       </div>
       <nav aria-label="${tr('ในรายงานนี้', 'In this report')}">
         <button type="button" data-report-jump="report-air">${tr('ค่าฝุ่น', 'Air quality')}</button>
