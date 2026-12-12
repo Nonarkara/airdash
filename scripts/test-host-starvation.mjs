@@ -191,13 +191,9 @@ if (fns) {
   check('a bare `sysctl` under that PATH really is empty (the original bug)',
     naive === '' || !/\d/.test(naive), `got "${naive}"`)
 
-  // The verdict must follow the two signals it is defined on — CPU load and a
-  // SUSTAINED page-in rate — and must NOT follow the swap percentage. Asserting
-  // against the observed reading rather than a fixed expectation, because this
-  // host's paging rate moves by an order of magnitude minute to minute and a
-  // test pinned to a number would fail for reasons that have nothing to do with
-  // the code. What must hold is the rule: starved iff (load >= limit) or
-  // (every sampled page-in window was at or over the limit).
+  // The live diagnostic prints only the last paging window, and loads can
+  // change between reads. Verify the output shape here, then check the
+  // verdict against all sampled windows in the controlled cases below.
   const detail = /DETAIL=(.*)/.exec(out)?.[1] ?? ''
   const load = Number(/load ([\d.]+)/.exec(detail)?.[1] ?? NaN)
   const limit = Number(/limit (\d+)/.exec(detail)?.[1] ?? NaN)
@@ -206,12 +202,7 @@ if (fns) {
   check('the reported load and limits are numeric; sampling skipped only for proven CPU pressure',
     Number.isFinite(load) && Number.isFinite(limit) && (Number.isFinite(rate) || (cpuSkipped && load >= limit && out.includes('STARVED=yes'))),
     `load=${load} limit=${limit} rate=${rate} from "${detail}"`)
-  if (Number.isFinite(load) && (Number.isFinite(rate) || cpuSkipped)) {
-    const expected = load >= limit || rate >= 400
-    check('the verdict follows load-or-page-rate, never the swap percentage',
-      /STARVED=(yes|no)/.test(out) && (out.includes('STARVED=yes')) === expected,
-      `load=${load} (limit ${limit}) rate=${rate} -> ${out.includes('STARVED=yes') ? 'starved' : 'ok'}`)
-  }
+
 }
 
 // ── The decision logic, driven with STUBBED readings ─────────────────────
