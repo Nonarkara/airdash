@@ -78,8 +78,24 @@ function row() {
   return science?.national
 }
 
+function storyReading() {
+  const scienceRow = row()
+  const primary = displayPmReading(scienceRow)
+  if (!province) return primary
+  const riskRow = snapshot?.risk?.provinces?.find(p => p.province_code === province)
+  const alternate = displayPmReading(riskRow)
+  return [primary, alternate].filter(Boolean).sort((a, b) => {
+    if (a.current !== b.current) return Number(b.current) - Number(a.current)
+    if (a.current && a.source !== b.source) {
+      return Number(b.source === 'air4thai') - Number(a.source === 'air4thai')
+    }
+    return (Date.parse(b.observed_at) || 0) - (Date.parse(a.observed_at) || 0)
+  })[0] ?? null
+}
+
 function currentPm25() {
-  return currentPmReading(row())?.value ?? null
+  const reading = storyReading()
+  return reading?.current ? reading.value : null
 }
 
 function currentLevel() {
@@ -132,7 +148,7 @@ function countUp(node, target, format, dur = 1400) {
 function renderHero() {
   const pm = currentPm25()
   const level = currentLevel()
-  const reading = displayPmReading(row())
+  const reading = storyReading()
   const cigs = pm == null ? null : pm / 22
 
   // Breathing tint follows the live band.
@@ -143,7 +159,7 @@ function renderHero() {
 
   setHtml($('#cig-num'), cigs == null
     ? '—'
-    : `${fmtNum(cigs, 1)} <span class="unit">${tr('มวน', 'cigarettes')}</span>`)
+    : `${fmtNum(cigs, 1)} <span class="unit">${tr('มวน', 'cigarettes')}</span> ·`)
   setHtml($('#hero-pm'), reading ? `${fmtNum(reading.value, 1)} <span class="unit">µg/m³</span>` : '—')
   const coverage = reading?.source === 'aggregate' && reading?.provinces
     ? tr(`${reading.provinces} จังหวัด`, `${reading.provinces} provinces`) : ''
@@ -526,10 +542,8 @@ function renderSky() {
   // today's model value beside the ground reading as "+24h".
   const out = $('#outlook')
   if (out) {
-    const latest = province && sp ? currentPmReading(row()) : null
-    const selected = currentPmReading(sp)
-    const nowReading = latest && (!selected || Date.parse(latest.observed_at) >= Date.parse(selected.observed_at))
-      ? latest : selected
+    const scopedReading = province ? storyReading() : currentPmReading(sp)
+    const nowReading = scopedReading?.current ? scopedReading : null
     const cells = sp ? [
       { d: tr('ค่าปัจจุบัน', 'Current reading'), v: nowReading?.value },
       { d: tr('พรุ่งนี้', 'tomorrow'), v: forecastValue(sp, 'pm25_fc_48h') },
@@ -785,7 +799,13 @@ function boot() {
     url: '/api/snapshot', timeout: 30_000,
     generation: payload => payload?.now, accepts: snapshotResponse,
     status(mode) { store.snapshotMode = mode; emit('snapshot-status', mode) },
-    paint(payload) { snapshot = payload; store.snapshot = payload; renderSky(); emit('snapshot', payload) },
+    paint(payload) {
+      snapshot = payload
+      store.snapshot = payload
+      renderSky()
+      if (province) { renderHero(); renderAlertStrip(); renderPersonal() }
+      emit('snapshot', payload)
+    },
   })
   const refresh = () => {
     if (document.hidden) return
@@ -796,7 +816,7 @@ function boot() {
   }
   let eligibility
   function repaintEvidence() {
-    const next = [!!currentPmReading(row()),
+    const next = [currentPm25(),
       ...((science?.provinces ?? []).filter(p => currentPmReading(p)).map(p => p.code)),
       new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)].join(',')
     if (next === eligibility) return

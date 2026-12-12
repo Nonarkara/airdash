@@ -55,7 +55,15 @@ export function paintDataFreshness() {
       text.className = 'freshness-label'
       node.replaceChildren(pip, ' ', text)
     }
-    setText(text, label)
+    const compact = node.id === 'left-eyebrow'
+    const short = {
+      current: tr('ค่าล่าสุด', 'RECENT'),
+      retained: tr('ข้อมูลเดิม', 'RETAINED'),
+      unknown: tr('ไม่มีค่าปัจจุบัน', 'NO CURRENT'),
+      waiting: label,
+    }[status]
+    node.title = label
+    setText(text, compact ? short : label)
   }
 }
 

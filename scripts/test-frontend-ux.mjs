@@ -117,6 +117,7 @@ await test('closing the Window during a failed request cannot update a removed d
 
   const mk = () => {
     const box = element()
+    const evidence = element()
     // Count real writes so "was this live region mutated?" is answerable —
     // an unchanged innerHTML string cannot tell a guarded no-op from an
     // unguarded reassignment.
@@ -143,13 +144,13 @@ await test('closing the Window during a failed request cannot update a removed d
       document_element: null,
     })
     s.document.getElementById = (id) => (id === 'verdict' ? box : null)
-    s.document.querySelector = (sel) => (sel === '#verdict' ? box : null)
-    vm.runInContext(source('public/js/pm25Reading.js') + '\n' + source('public/js/story.js'), s)
+    s.document.querySelector = (sel) => sel === '#verdict' ? box : sel === '#hero-evidence' ? evidence : null
+    vm.runInContext(source('public/js/pm25Reading.js') + '\n' + source('public/js/story.js').replace(/\nboot\(\)\s*$/, ''), s)
     // `science` and `persona` are module-scoped lets, so they can only be set
     // from inside the context once the module body has run.
     s.__SCIENCE__ = science
     vm.runInContext('science = __SCIENCE__; persona = "kid"; province = null; offline = false', s)
-    return { s, box }
+    return { s, box, evidence }
   }
 
   await test('verdict stays silent about advice when there is no reading', () => {
@@ -174,10 +175,10 @@ await test('closing the Window during a failed request cannot update a removed d
     assert.ok(box.innerHTML.includes('Asthma'), 'names the persona it is answering for')
   })
 
-  await test('verdict shows when the reading was taken', () => {
-    const { s, box } = mk()
-    vm.runInContext('renderVerdict(20)', s)
-    assert.match(box.innerHTML, /Air4Thai · 12 min ago/, 'show the selected observation time rather than response generation time')
+  await test('hero shows when the selected reading was taken beside PM2.5', () => {
+    const { s, evidence } = mk()
+    vm.runInContext('renderHero()', s)
+    assert.match(evidence.textContent, /Air4Thai · 12 min ago/, 'show the selected observation time rather than response generation time')
   })
 
   // refresh() re-renders every 60 s. Assigning identical HTML into an

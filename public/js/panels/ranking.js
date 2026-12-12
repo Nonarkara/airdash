@@ -229,7 +229,7 @@ function render(snap) {
     }
     if (useWorst && typeof p.score === 'number') {
       stats.push(el('div', { class: 'line' },
-        tr('เฝ้าระวัง ', 'Watch '),
+        tr('เฝ้าระวัง ', 'Watch '),
         el('b', {}, String(p.score))))
     }
     if (useHarm && measurement) {
@@ -243,7 +243,7 @@ function render(snap) {
     }
     if (useHarm && typeof p.score === 'number') {
       stats.push(el('div', { class: 'line' },
-        tr('เฝ้าระวัง ', 'Watch '),
+        tr('เฝ้าระวัง ', 'Watch '),
         el('b', {}, String(p.score))))
     }
     if (p.stations_very_unhealthy > 0 || p.stations_unhealthy > 0) {
