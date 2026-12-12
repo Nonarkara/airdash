@@ -4,9 +4,10 @@
 // Fetched via curl because the upstream serves an incomplete TLS chain Node's
 // fetch rejects (see util.js).
 import { CONFIG } from '../config.js'
-import { curlJson, num, str, validNum } from '../util.js'
+import { curlJson, log, num, str, validNum } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { provinceByName } from '../provinces.js'
+import { AIR_FUTURE_SLACK_MS, isCurrentAirObservation, parseAirObservationTime } from '../observationCoverage.js'
 
 const URL = 'https://air4thai.pcd.go.th/services/getNewAQI_JSON.php'
 
@@ -31,29 +32,35 @@ function reading(x, metric) {
 
 export default {
   name: 'air4thai',
+  version: 1,
   label_th: 'คุณภาพอากาศ คพ. (Air4Thai)',
   label_en: 'Air4Thai AQI network',
   intervalMs: CONFIG.intervals.air4thai,
   enabled: true,
 
-  async run({ db, bus, alerts }) {
-    const json = await curlJson(URL)
+  async run({ db, bus, alerts }, fetchStations = () => curlJson(URL)) {
+    const json = await fetchStations()
     const rows = json?.stations
     if (!Array.isArray(rows)) throw new Error('unexpected Air4Thai payload shape')
 
     const fetched_at = new Date().toISOString()
     const now = fetched_at
-    let added = 0, unhealthy = 0
+    const collectedAt = Date.parse(fetched_at)
+    let added = 0, unhealthy = 0, rejected = 0
     let worst = null
 
     db.tx(() => {
       for (const row of rows) {
-        const key = str(row.stationID)
-        const last = row.AQILast
+        const key = str(row?.stationID)
+        const last = row?.AQILast
         const date = str(last?.date)
         const time = str(last?.time)
-        if (!key || !date || !time) continue
         const obs_time = `${date}T${time}`
+        const observedAt = parseAirObservationTime(obs_time)
+        if (!key || !Number.isFinite(observedAt) || observedAt > collectedAt + AIR_FUTURE_SLACK_MS) {
+          rejected++
+          continue
+        }
 
         const metrics = {
           pm25: reading(last?.PM25?.value, 'pm25'),
@@ -64,11 +71,6 @@ export default {
           so2: reading(last?.SO2?.value, 'so2'),
           aqi: reading(last?.AQI?.aqi, 'aqi'),
         }
-        if (metrics.aqi !== null && metrics.aqi > CONFIG.thresholds.aqiUnhealthy) unhealthy += 1
-        if (metrics.pm25 !== null && (!worst || metrics.pm25 > worst.pm25)) {
-          worst = { pm25: metrics.pm25, name_th: str(row.nameTH) ?? key, name_en: str(row.nameEN) ?? key }
-        }
-
         // Upstream only ships a Thai/English area string — resolve it against
         // the DOPA province registry so every station carries a province_code
         // (the join key for scores, forecasts, and washout).
@@ -91,10 +93,18 @@ export default {
         added += storeReadings({
           db, alerts, source: 'air4thai', station,
           metrics, obs_time, fetched_at, now,
+          onLatest(metric, value) {
+            if (!isCurrentAirObservation(obs_time, collectedAt)) return
+            if (metric === 'aqi' && value > CONFIG.thresholds.aqiUnhealthy) unhealthy++
+            if (metric === 'pm25' && (!worst || value > worst.pm25)) {
+              worst = { pm25: value, name_th: station.name_th, name_en: station.name_en, observedAt }
+            }
+          },
         })
       }
     })
 
+    if (rejected) log('warn', 'Air4Thai rows with invalid station or observation time skipped', { rejected })
     if (added > 0) {
       bus.publish({
         kind: 'batch', source: 'air4thai',
@@ -106,13 +116,13 @@ export default {
       if (worst && worst.pm25 >= CONFIG.thresholds.pm25Unhealthy) {
         bus.publish({
           kind: 'datum', source: 'air4thai', severity: worst.pm25 >= CONFIG.thresholds.pm25VeryUnhealthy ? 2 : 1,
-          title_th: `PM2.5 สูงสุด ${worst.pm25.toFixed(0)} µg/m³ ที่ ${worst.name_th}`,
-          title_en: `Highest PM2.5 ${worst.pm25.toFixed(0)} µg/m³ at ${worst.name_en}`,
-          payload: { pm25: worst.pm25 },
+          title_th: `PM2.5 ค่าใหม่สูงสุด ${worst.pm25.toFixed(0)} µg/m³ ที่ ${worst.name_th}`,
+          title_en: `Highest new PM2.5 ${worst.pm25.toFixed(0)} µg/m³ at ${worst.name_en}`,
+          payload: { pm25: worst.pm25, obs_time: new Date(worst.observedAt).toISOString() },
         })
       }
     }
 
-    return { seen: rows.length, added }
+    return { seen: rows.length, added, rejected }
   },
 }

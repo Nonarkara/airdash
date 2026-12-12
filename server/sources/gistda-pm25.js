@@ -19,15 +19,17 @@
 // Cadence: 1 hour. GISTDA itself refreshes hourly; we poll hourly with a
 // small jitter so we don't hammer the same minute.
 import { CONFIG } from '../config.js'
-import { fetchJson, nowLocal, num, validNum } from '../util.js'
+import { fetchJson, log, num, validNum } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
-import { provinceByName } from '../provinces.js'
+import { allProvinces } from '../provinces.js'
+
+import { AIR_FUTURE_SLACK_MS, isCurrentAirObservation, parseAirObservationTime } from '../observationCoverage.js'
 
 const URL_ALL = 'https://pm25.gistda.or.th/rest/getPm25byProvince'
-const URL_HIST = (id) => `https://pm25.gistda.or.th/rest/getPM25byProvince24hrs?pv_idn=${id}`
 
 export default {
   name: 'gistda_pm25',
+  version: 1,
   label_th: 'GISTDA ฝุ่น PM2.5 (ดาวเทียม+ภาคพื้นดิน)',
   label_en: 'GISTDA PM2.5 (satellite + ground fusion)',
   intervalMs: CONFIG.intervals.gistda_pm25,
@@ -40,16 +42,23 @@ export default {
 
     const fetched_at = new Date().toISOString()
     const now = fetched_at
-    let added = 0, updated = 0, worst = null
+    const collectedAt = Date.parse(fetched_at)
+    const registry = new Map(allProvinces().map((p) => [p.province_code, p]))
+    let added = 0, updated = 0, worst = null, rejected = 0
 
     db.tx(() => {
       for (const row of rows) {
-        const pvIdn = num(row.pv_idn)
-        if (pvIdn === null) continue
-        // Resolve via DOPA registry so province_th/en/code are consistent
-        // with the rest of the system. GISTDA uses the same numeric codes
-        // as the PCD registry, so this lands correctly.
-        const prov = provinceByName(row.pv_tn, row.pv_en)
+        const pvIdn = num(row?.pv_idn)
+        const prov = registry.get(String(pvIdn).padStart(2, '0'))
+        // GISTDA labels Bangkok wall time with Z. Validate before truncating
+        // to the existing minute-resolution storage format.
+        const rawTime = typeof row?.dt === 'string' ? row.dt.replace(/Z$/i, '') : ''
+        const observedAt = /[+-]\d{2}:\d{2}$/.test(rawTime) ? NaN : parseAirObservationTime(rawTime)
+        if (!prov || !Number.isFinite(observedAt) || observedAt > collectedAt + AIR_FUTURE_SLACK_MS) {
+          rejected++
+          continue
+        }
+        const obs_time = rawTime.replace(' ', 'T').slice(0, 16)
         // Sanity-bound the PM2.5 values: GISTDA's satellite+ground fusion
         // occasionally returns a wildly out-of-range value (a hung sensor
         // at a single ground station can spike a province to 9999 µg/m³).
@@ -63,37 +72,31 @@ export default {
           // GISTDA returns one row per province; we use the numeric id as
           // station_key (matches the DOPA code, easy to join downstream).
           station_key: `pv_${pvIdn}`,
-          name_th: row.pv_tn ?? `จ.${pvIdn}`,
-          name_en: row.pv_en ?? `Province ${pvIdn}`,
-          province_th: prov?.province_th ?? row.pv_tn,
-          province_en: prov?.province_en ?? row.pv_en,
-          province_code: prov?.province_code ?? String(pvIdn).padStart(2, '0'),
+          name_th: prov.province_th,
+          name_en: prov.province_en,
+          province_th: prov.province_th,
+          province_en: prov.province_en,
+          province_code: prov.province_code,
           region_th: null, region_en: null, basin_th: null, basin_en: null,
           lat: null, lng: null, // GISTDA doesn't ship coords on this endpoint
           meta_json: JSON.stringify({ gistda_pv_idn: pvIdn, source: 'gistda.pm25.gistda.or.th' }),
         }
-        // Use the upstream observation timestamp when present, else now.
-        // GISTDA's `dt` is Bangkok wall time mislabeled with a Z suffix
-        // (e.g. 2026-07-18T23:00:00.000Z); strip the fraction+Z so the
-        // stored value follows the local YYYY-MM-DDTHH:MM convention
-        // explicitly instead of matching string comparisons by accident.
-        const obs_time = (typeof row.dt === 'string'
-          ? row.dt.replace(/(\.\d+)?Z$/, '')
-          : nowLocal()).slice(0, 16)
-
         const result = storeReadings({
           db, alerts, source: 'gistda_pm25', station,
           metrics: { pm25, pm25_avg24h: pm25Avg24h },
           obs_time, fetched_at, now,
+          onLatest(metric, value) {
+            if (metric === 'pm25' && isCurrentAirObservation(obs_time, collectedAt) && (!worst || value > worst.pm25)) {
+              worst = { pm25: value, name_th: station.province_th, name_en: station.province_en, observedAt }
+            }
+          },
         })
         added += result
         if (result > 0) updated += 1
-        if (pm25 !== null && (!worst || pm25 > worst.pm25)) {
-          worst = { pm25, name_th: station.province_th, name_en: station.province_en }
-        }
       }
     })
 
+    if (rejected) log('warn', 'GISTDA rows with invalid province or observation time skipped', { rejected })
     if (added > 0) {
       bus.publish({
         kind: 'batch', source: 'gistda_pm25',
@@ -105,13 +108,13 @@ export default {
       if (worst && worst.pm25 >= CONFIG.thresholds.pm25Unhealthy) {
         bus.publish({
           kind: 'datum', source: 'gistda_pm25', severity: worst.pm25 >= CONFIG.thresholds.pm25VeryUnhealthy ? 2 : 1,
-          title_th: `GISTDA: PM2.5 สูงสุด ${worst.pm25.toFixed(0)} µg/m³ ที่ ${worst.name_th}`,
-          title_en: `GISTDA: highest PM2.5 ${worst.pm25.toFixed(0)} µg/m³ at ${worst.name_en}`,
-          payload: { pm25: worst.pm25 },
+          title_th: `GISTDA: PM2.5 ค่าใหม่สูงสุด ${worst.pm25.toFixed(0)} µg/m³ ที่ ${worst.name_th}`,
+          title_en: `GISTDA: highest new PM2.5 ${worst.pm25.toFixed(0)} µg/m³ at ${worst.name_en}`,
+          payload: { pm25: worst.pm25, obs_time: new Date(worst.observedAt).toISOString() },
         })
       }
     }
 
-    return { seen: rows.length, added, updated }
+    return { seen: rows.length, added, updated, rejected }
   },
 }

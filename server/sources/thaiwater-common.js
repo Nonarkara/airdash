@@ -48,7 +48,7 @@ const stationFingerprints = new Map() // "source:key" -> JSON identity fingerpri
  * Reads the previous value per metric first so alert crossings can be detected.
  * Returns the number of genuinely-new readings.
  */
-export function storeReadings({ db, alerts, source, station, metrics, obs_time, fetched_at, now }) {
+export function storeReadings({ db, alerts, source, station, metrics, obs_time, fetched_at, now, onLatest }) {
   const cacheKey = `${source}:${station.station_key}`
   const fingerprint = JSON.stringify(station)
   if (stationFingerprints.get(cacheKey) !== fingerprint) {
@@ -68,6 +68,7 @@ export function storeReadings({ db, alerts, source, station, metrics, obs_time, 
       // Historical rows remain queryable. Only a new current observation
       // can cross a threshold relative to the existing current reading.
       if (!prev || obs_time > prev.obs_time) {
+        onLatest?.(metric, value)
         alerts.considerReading({ source, station, metric, value, prev: prev?.value ?? null, obsTime: obs_time })
       }
     }

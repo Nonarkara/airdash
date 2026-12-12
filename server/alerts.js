@@ -35,6 +35,7 @@
 import { SERIES_INDEX } from './db.js'
 import { CONFIG } from './config.js'
 import { log } from './util.js'
+import { AIR_FUTURE_SLACK_MS, isCurrentAirObservation, parseAirObservationTime } from './observationCoverage.js'
 
 // All-clear rule: the station was past the Thai "starts affecting health"
 // line (37.5) and has now come back under the "good" line (25) SUSTAINED.
@@ -42,8 +43,6 @@ import { log } from './util.js'
 // publishes hourly, so ≈ two consecutive hourly readings) and NOTHING in
 // that window back at/above 25 — enough hysteresis that one gusty reading
 // (or the tail of a sensor glitch like the Chonburi spike) can't cry wolf.
-const LIVE_AIR_MAX_AGE_MS = 90 * 60_000 // Same window as observation coverage.
-const LIVE_AIR_FUTURE_SLACK_MS = 5 * 60_000
 const ALL_CLEAR_WINDOW_H = 2
 const ALL_CLEAR_MIN_READINGS = 2
 const ALL_CLEAR_COOLDOWN_MS = 12 * 60 * 60_000
@@ -55,14 +54,6 @@ const SPIKE_PROVINCE_MEDIAN_UG = 10
 
 function localCutoff(hoursAgo) {
   return new Date(Date.now() + 7 * 3600_000 - hoursAgo * 3600_000).toISOString().slice(0, 16)
-}
-
-function isCurrentAirObservation(obsTime, now) {
-  if (typeof obsTime !== 'string') return false
-  const text = obsTime.replace(' ', 'T')
-  const withZone = /(?:Z|[+-]\d\d:\d\d)$/i.test(text) ? text : text + '+07:00'
-  const age = now - Date.parse(withZone)
-  return age >= -LIVE_AIR_FUTURE_SLACK_MS && age <= LIVE_AIR_MAX_AGE_MS
 }
 
 export function createAlerts(db, bus, { line = null, telegramBroadcaster = null } = {}) {
@@ -229,16 +220,17 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
   // pm25_level danger alert within the last 24 h — an all-clear only makes
   // sense to people we told about the danger, and it stops a suppressed
   // sensor glitch (426 → 10) from manufacturing a "good news" push.
-  function isSustainedClear({ source, station }) {
+  function isSustainedClear({ source, station, now }) {
     const t = CONFIG.thresholds
     const rows = db.all(
-      `SELECT value FROM readings INDEXED BY ${SERIES_INDEX}
+      `SELECT value, obs_time FROM readings INDEXED BY ${SERIES_INDEX}
        WHERE source = ? AND station_key = ? AND metric = 'pm25' AND obs_time >= ?
        ORDER BY obs_time DESC LIMIT 6`,
       source, station.station_key, localCutoff(ALL_CLEAR_WINDOW_H),
     )
-    if (rows.length < ALL_CLEAR_MIN_READINGS) return false
-    return rows.every((r) => r.value !== null && r.value < t.pm25Moderate)
+    const observed = rows.filter((row) => parseAirObservationTime(row.obs_time) <= now + AIR_FUTURE_SLACK_MS)
+    if (observed.length < ALL_CLEAR_MIN_READINGS) return false
+    return observed.every((r) => r.value !== null && r.value < t.pm25Moderate)
   }
 
   function dangerAlertedRecently(source, station, now) {
@@ -293,7 +285,7 @@ export function createAlerts(db, bus, { line = null, telegramBroadcaster = null 
     // keeps these updates independent of the danger cooldown. Gradual declines (60 → 30 → 20) qualify — the
     // trigger is the sustained-clear state, not a single-step crossing.
     if (metric === 'pm25' && prev !== null && value < t.pm25Moderate &&
-        isSustainedClear({ source, station }) &&
+        isSustainedClear({ source, station, now }) &&
         dangerAlertedRecently(source, station, now)) {
       return raise({
         rule: 'pm25_all_clear', source, station, metric, value, prev,
