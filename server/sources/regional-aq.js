@@ -1,6 +1,7 @@
 // Raw CAMS global values for a finite pilot lattice. Separate from Thai AQ.
 import { evidence, forecastFresh, FORECAST_MAX_AGE_MS, HOUR_MS, isoTime, PM_UNIT, readReceipt, timeRange } from '../hazeEvidence.js'
 import { fetchJson } from '../util.js'
+import { hazeRequestHash, offerHazeCapture } from '../hazeArchiveHooks.js'
 
 const BASE = 'https://air-quality-api.open-meteo.com/v1/air-quality'
 export const REGIONAL_AQ_KEY = 'regional_aq_v1'
@@ -124,7 +125,7 @@ export function createRegionalAQSource({ enabled = regionalAQEnabled(), fetcher 
     name: 'regional_aq', version: 1, enabled, intervalMs: INTERVAL_MS, jitterPct: 0,
     label_th: 'ฝุ่นรายชั่วโมงแนวชายแดนตอนเหนือ (นำร่อง)',
     label_en: 'Northern border hourly PM2.5 pilot',
-    async run({ db }) {
+    async run({ db, hazeArchive }) {
       if (!enabled) return { seen: 0, added: 0 }
       const at = clock()
       const last = Number(db.kvGet(ATTEMPT_KEY) ?? -Infinity)
@@ -134,6 +135,10 @@ export function createRegionalAQSource({ enabled = regionalAQEnabled(), fetcher 
       const url = regionalAQUrl()
       const receipt = parseRegionalAQ(await fetcher(url.href, { timeoutMs: 60_000, maxRetries: 0 }), isoTime(clock()))
       db.kvSet(REGIONAL_AQ_KEY, JSON.stringify(receipt))
+      if (hazeArchive) offerHazeCapture(hazeArchive, 'border', {
+        receipt: { ...receipt, ...metadata, bounds: REGIONAL_AQ_BOUNDS, grid_degrees: 1 },
+        request_hash: hazeRequestHash(url.href),
+      })
       return { seen: receipt.points.length, added: receipt.points.length }
     },
   }

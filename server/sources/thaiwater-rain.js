@@ -2,6 +2,8 @@
 import { CONFIG } from '../config.js'
 import { fetchJson, num, str, normTime, validNum } from '../util.js'
 import { stationIdentity, storeReadings } from './thaiwater-common.js'
+import { hazeArchiveAcceptsSample, offerHazeSample } from '../hazeArchiveHooks.js'
+import { parseAirObservationTime } from '../observationCoverage.js'
 
 const URL = 'https://api-v3.thaiwater.net/api/v1/thaiwater30/public/rain_24h'
 
@@ -24,8 +26,8 @@ export default {
   intervalMs: CONFIG.intervals.thaiwater_rain,
   enabled: true,
 
-  async run({ db, bus, alerts }) {
-    const json = await fetchJson(URL)
+  async run({ db, bus, alerts, hazeArchive }, fetchRain = () => fetchJson(URL)) {
+    const json = await fetchRain()
     const rows = json?.data
     if (!Array.isArray(rows)) throw new Error('unexpected rain payload shape')
 
@@ -35,6 +37,7 @@ export default {
     let added = 0
     let heavy = 0, veryHeavy = 0
     const notable = []
+    const archiveRows = hazeArchive ? [] : null
 
     // Per-row work is processReadings(row) so we can both unit-test it
     // and yield the event loop between chunks without restructuring the
@@ -74,6 +77,10 @@ export default {
         metrics: { rain_1h: rain1, rain_24h: rain24 },
         obs_time, fetched_at, now,
       })
+      if (archiveRows && rain1 !== null && hazeArchiveAcceptsSample(hazeArchive, 'thaiwater_rain', station.station_key)) {
+        const at = parseAirObservationTime(obs_time)
+        if (Number.isFinite(at)) archiveRows.push([station, new Date(at).toISOString(), rain1])
+      }
       // Notable = past AirDash's "worth a tap event" bar (10 mm/24h), not
       // TMD's very-heavy category — rainy-season gauges cross 90 mm rarely,
       // and 10 mm is already decisive washout for the dust situation.
@@ -106,6 +113,9 @@ export default {
       if (end < rows.length) {
         await new Promise((resolve) => setImmediate(resolve))
       }
+    }
+    for (const [station, observed, value] of archiveRows ?? []) {
+      offerHazeSample(hazeArchive, 'thaiwater_rain', station, observed, fetched_at, value)
     }
 
     if (added > 0) {

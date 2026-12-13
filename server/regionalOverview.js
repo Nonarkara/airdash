@@ -10,6 +10,7 @@ import { createRegionalOverviewReader } from './regionalOverviewCache.js'
 import { provinceHourlyWeather, provinceHourlyWeatherEnabled } from './sources/province-hourly-weather.js'
 import { regionalAQ, regionalAQEnabled } from './sources/regional-aq.js'
 import { regionalWind } from './sources/regional-wind.js'
+import { offerHazeCapture } from './hazeArchiveHooks.js'
 
 function expireFeed(feed, now, dropped, reason) {
   if (!feed?.available || !(Date.parse(feed.expires_at) < now)) return feed
@@ -19,6 +20,7 @@ function expireFeed(feed, now, dropped, reason) {
 export function createRegionalHazeOverviewReader(db, {
   singapore = readSingapore, clock = Date.now,
   border = regionalAQEnabled(), hourlyWeather = provinceHourlyWeatherEnabled(),
+  hazeArchive,
 } = {}) {
   const read = createRegionalOverviewReader(db, async () => {
     const sg = await singapore()
@@ -57,7 +59,11 @@ export function createRegionalHazeOverviewReader(db, {
     }
   }, clock, value => value.haze_schema_version === 1
     && border === Boolean(value.regional_pm)
-    && hourlyWeather === (value.province_weather?.status !== 'disabled'))
+    && hourlyWeather === (value.province_weather?.status !== 'disabled'), hazeArchive ? overview => {
+      if (overview.pollution_outlook.available) offerHazeCapture(hazeArchive, 'regional_basis', {
+        receipt: overview.pollution_outlook, available_at: overview.generated_at,
+      })
+    } : undefined)
 
   async function readOverview() {
     const overview = await read()

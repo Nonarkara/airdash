@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "study_id": "pending-owner-approved-cohort",
+  "evaluation_start": null,
+  "evaluation_end": null,
+  "stations": [],
+  "pending_station_fields": [
+    "station_id",
+    "cluster_id",
+    "reference_role",
+    "dataset",
+    "lat",
+    "lng",
+    "averaging_hours",
+    "observation_source",
+    "temporal_evidence",
+    "independence_evidence",
+    "reuse_evidence",
+    "gauge_id"
+  ],
+  "interval_operator": "mean_of_hour_endpoints",
+  "persistence_max_age_minutes": 90,
+  "gauge_max_distance_km": 10,
+  "lead_hours": [0, 6, 12, 24, 48],
+  "minimum_station_days_per_stratum": 30,
+  "minimum_independent_clusters_per_stratum": 3,
+  "minimum_matched_fraction_per_stratum": 0.8,
+  "minimum_independent_episodes_per_stratum": 20
+}

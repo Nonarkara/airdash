@@ -10,6 +10,7 @@ import { CONFIG } from '../config.js'
 import { fetchJson } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { allProvinces } from '../provinces.js'
+import { hazeRequestHash, offerHazeCapture } from '../hazeArchiveHooks.js'
 
 const BASE = 'https://air-quality-api.open-meteo.com/v1/air-quality'
 const MAX_POINTS = 100
@@ -44,7 +45,7 @@ export default {
   intervalMs: CONFIG.intervals.openmeteo_aq,
   enabled: true,
 
-  async run({ db, bus, alerts }) {
+  async run({ db, bus, alerts, hazeArchive }) {
     const provinces = allProvinces().slice(0, MAX_POINTS)
 
     const lats = provinces.map((p) => p.lat.toFixed(3)).join(',')
@@ -117,7 +118,15 @@ export default {
         const values = h && validHours(h, 'pm2_5')
         if (Array.isArray(values)) byCode[p.province_code] = values.map((v) => Number.isFinite(v) && v >= 0 ? v : null)
       })
-      db.kvSet(CAMS_HOURLY_KEY, JSON.stringify({ issued_at: fetched_at, fetched_at, start_local: `${baseDay}T00:00`, byCode }))
+      const receipt = { issued_at: fetched_at, fetched_at, start_local: `${baseDay}T00:00`, byCode }
+      db.kvSet(CAMS_HOURLY_KEY, JSON.stringify(receipt))
+      if (hazeArchive) {
+        const points = Object.fromEntries(provinces.map((p, i) => [p.province_code, {
+          lat: Number(p.lat.toFixed(3)), lng: Number(p.lng.toFixed(3)),
+          model_lat: results[i]?.latitude ?? null, model_lng: results[i]?.longitude ?? null,
+        }]))
+        offerHazeCapture(hazeArchive, 'thailand', { receipt, points, request_hash: hazeRequestHash(url) })
+      }
     } catch { /* best effort — daily means above are the contract */ }
 
     // Forecast warnings on the bias-corrected values (raw CAMS reads ~1.5×

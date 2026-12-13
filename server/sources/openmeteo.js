@@ -7,6 +7,7 @@ import { CONFIG } from '../config.js'
 import { fetchJson, validNum } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { allProvinces } from '../provinces.js'
+import { hazeRequestHash, offerHazeCapture } from '../hazeArchiveHooks.js'
 import { parseProvinceHourlyWeather, provinceHourlyWeatherEnabled, PROVINCE_HOURLY_FIELDS, PROVINCE_HOURLY_WEATHER_KEY } from './province-hourly-weather.js'
 
 const BASE = 'https://api.open-meteo.com/v1/forecast'
@@ -41,7 +42,7 @@ export default {
   intervalMs: CONFIG.intervals.openmeteo,
   enabled: true,
 
-  async run({ db, bus, alerts }, {
+  async run({ db, bus, alerts, hazeArchive }, {
     fetcher = fetchJson, clock = Date.now, hourlyWeather = provinceHourlyWeatherEnabled(),
   } = {}) {
     const provinces = allProvinces().slice(0, MAX_POINTS)
@@ -140,6 +141,11 @@ export default {
       const optional = parseProvinceHourlyWeather(results, provinces, requestedAt, receivedAt)
       if (optional) {
         db.kvSet(PROVINCE_HOURLY_WEATHER_KEY, JSON.stringify(optional))
+        if (hazeArchive) offerHazeCapture(hazeArchive, 'weather', {
+          receipt: { ...optional, units: { precipitation_mm: 'mm', precipitation_probability: '%',
+            wind_speed_10m: 'km/h', wind_direction_10m: '°' } },
+          request_hash: hazeRequestHash(url.href),
+        })
       }
     }
 

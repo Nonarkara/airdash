@@ -2,7 +2,7 @@
 export const REGION_CACHE_KEY='regional_overview_v1'
 const FRESH_MS=5*60000
 const LAST_KNOWN_MS=20*60000
-export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>true){
+export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>true,onBuild){
  let pending=null,failedUntil=0
  let lastStored, parsed
  function refresh(deferred=false){
@@ -16,6 +16,7 @@ export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>
     const stored=JSON.stringify(payload)
     db.kvSet(REGION_CACHE_KEY,stored)
     lastStored=stored;parsed=payload;failedUntil=0
+    onBuild?.(payload)
     return payload
    })
    .catch(error=>{failedUntil=clock()+60000;throw error})

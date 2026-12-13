@@ -8,6 +8,7 @@ import { curlJson, log, num, str, validNum } from '../util.js'
 import { storeReadings } from './thaiwater-common.js'
 import { provinceByName } from '../provinces.js'
 import { AIR_FUTURE_SLACK_MS, isCurrentAirObservation, parseAirObservationTime } from '../observationCoverage.js'
+import { hazeArchiveAcceptsSample, offerHazeSample } from '../hazeArchiveHooks.js'
 
 const URL = 'https://air4thai.pcd.go.th/services/getNewAQI_JSON.php'
 
@@ -38,7 +39,7 @@ export default {
   intervalMs: CONFIG.intervals.air4thai,
   enabled: true,
 
-  async run({ db, bus, alerts }, fetchStations = () => curlJson(URL)) {
+  async run({ db, bus, alerts, hazeArchive }, fetchStations = () => curlJson(URL)) {
     const json = await fetchStations()
     const rows = json?.stations
     if (!Array.isArray(rows)) throw new Error('unexpected Air4Thai payload shape')
@@ -48,6 +49,7 @@ export default {
     const collectedAt = Date.parse(fetched_at)
     let added = 0, unhealthy = 0, rejected = 0
     let worst = null
+    const archiveRows = hazeArchive ? [] : null
 
     db.tx(() => {
       for (const row of rows) {
@@ -101,8 +103,14 @@ export default {
             }
           },
         })
+        if (archiveRows && metrics.pm25 !== null && hazeArchiveAcceptsSample(hazeArchive, 'air4thai', key)) {
+          archiveRows.push([station, new Date(observedAt).toISOString(), metrics.pm25])
+        }
       }
     })
+    for (const [station, observed, value] of archiveRows ?? []) {
+      offerHazeSample(hazeArchive, 'air4thai', station, observed, fetched_at, value)
+    }
 
     if (rejected) log('warn', 'Air4Thai rows with invalid station or observation time skipped', { rejected })
     if (added > 0) {
