@@ -418,8 +418,10 @@ function gaugeStatusNote(status, gauge, lang) {
     ? `<p>${tr('ไม่มีรายงานฝนล่าสุดในระยะ 30 กม.', 'No current gauge report within 30 km.')}</p>` : ''
 }
 
-function renderWhy(brief,selected,lang,gaugeStatus) {
+function renderWhy(brief,selected,lang,gaugeStatus,whyOpen) {
   const tr = local(lang), { evidence } = brief
+  const heading = tr('ทำไมจึงคาดการณ์เช่นนี้','Why this outlook?')
+  if (whyOpen === false) return `<details class="haze-detail" data-haze-detail="why"><summary>${heading}</summary></details>`
   const recent = evidence.retained ? tr(' · ข้อมูลภาพรวมที่เก็บไว้',' · Retained overview') : ''
   const pmExplanation = brief.selection.dataset==='border'
     ? tr('CAMS Global ความละเอียดพื้นฐาน 0.4° ทุก 3 ชม. ผู้ให้บริการแสดงรายชั่วโมง จุดทดลองห่าง 1° คำนวณจากสี่มุมของช่องเมื่อครบทุกมุม',
@@ -429,7 +431,7 @@ function renderWhy(brief,selected,lang,gaugeStatus) {
   const pmModel = ['border','thailand'].includes(brief.selection.dataset)
   const bounds = evidence.pm.bounds
   const pilotBounds = bounds ? `${bounds.south}–${bounds.north}°N · ${bounds.west}–${bounds.east}°E` : null
-  return `<details class="haze-detail" data-haze-detail="why"><summary>${tr('ทำไมจึงคาดการณ์เช่นนี้','Why this outlook?')}</summary>
+  return `<details class="haze-detail" data-haze-detail="why"><summary>${heading}</summary>
     <div class="haze-evidence">
       <p>${tr('ประเมิน ณ (UTC)','As of UTC')} ${iso(brief.asOfMs)} · ${tr('สร้างภาพรวม UTC','Overview created UTC')} ${iso(evidence.generatedMs)}${recent}</p>
       ${currentEvidence(brief,lang)}
@@ -458,7 +460,7 @@ export function renderHazePin(brief,{ lang='en' }={}) {
   return `${pmBasis(selected.pm,lang)} ${pmNumber(selected.pm.value)} µg/m³${time}`
 }
 
-export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selected.startMs, gaugeStatus }={}) {
+export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selected.startMs, gaugeStatus, whyOpen }={}) {
   const tr = local(lang), time = selectedTime ?? null
   const selected = brief.blocks.find(block => block.startMs===time) ?? brief.selected
   const index = brief.blocks.findIndex(block => block.startMs===selected.startMs)
@@ -486,7 +488,7 @@ export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selecte
       <span>${esc(windText(selected.wind,lang))}${selected.rain ? ' · '+esc(rainText(selected.rain,lang)) : ''}</span></p>
     ${note ? `<p class="haze-rain-note">${esc(note)}</p>` : ''}
     ${dailyFallback(brief,selected,lang)}
-    ${renderTable(brief,lang)}${renderWhy(brief,selected,lang,gaugeStatus)}
+    ${renderTable(brief,lang)}${renderWhy(brief,selected,lang,gaugeStatus,whyOpen)}
   </section>`
 }
 

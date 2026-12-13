@@ -90,12 +90,15 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   let homeRevision = 0, validTime = null, resetNotice = false, pendingTime = null
   let fieldState = {}, stationOptions, provinceOptions, fallbackOutline
   let dataset = 'thailand', imagery = false, frameRequest = 0
+  let whyWasOpen = false
   const gauges = createGaugeDetailLoader({ onChange: render, onRotation: refreshOverview })
   function loadOpenGaugeEvidence() {
     if ((!mapFocus.matches || dialog.open) && timeline.querySelector('[data-haze-detail="why"][open]')) void gauges.open()
   }
   timeline.addEventListener('toggle', event => {
-    if (event.target.dataset?.hazeDetail === 'why' && event.target.open) loadOpenGaugeEvidence()
+    if (event.target.dataset?.hazeDetail !== 'why' || !timeline.contains(event.target)) return
+    if (event.target.open !== whyWasOpen) render()
+    if (event.target.open) loadOpenGaugeEvidence()
   }, true)
 
   document.body.classList.add('haze-map')
@@ -437,7 +440,8 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     el('haze-time-value').textContent = timeLabel
     el('haze-time-status').textContent = resetNotice ? tr('ช่วงเวลาที่เคยเลือกผ่านไปแล้ว เปลี่ยนเป็นช่วงถัดไปที่มีข้อมูล', 'The previous time has passed. The map moved to the next available time.') : ''
     syncControls()
-    const view = { lang, selectedTime: validTime, gaugeStatus: gauges.status() }
+    whyWasOpen = Boolean(timeline.querySelector('[data-haze-detail="why"][open]'))
+    const view = { lang, selectedTime: validTime, gaugeStatus: gauges.status(), whyOpen: whyWasOpen }
     preserveDetails(el('haze-place-summary'), renderHazeSummary(brief, view))
     preserveDetails(timeline, renderHazeTimeline(brief, view))
     if (revealSelection) {

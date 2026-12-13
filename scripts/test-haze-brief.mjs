@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildHazeBlocks, buildHazeBrief, createHazePmSampler, verifiedProvince } from '../public/js/hazeBrief.js'
-import { renderHazeBrief, renderHazeOutlook, renderHazePin, renderHazeSummary } from '../public/js/hazeBriefView.js'
+import { renderHazeBrief, renderHazeOutlook, renderHazePin, renderHazeSummary, renderHazeTimeline } from '../public/js/hazeBriefView.js'
 import { interpolatePm } from '../public/js/layers/pollution-field.js'
 
 const HOUR = 3600000, BLOCK = 3*HOUR
@@ -269,6 +269,9 @@ const dryGauge = {...receipt(),source_id:'thaiwater_rain',points:[
 const dryLocal = regionBrief({...borderOverview,rain_gauges:dryGauge},{...maeSai,dataset:'border'})
 assert.match(renderHazeBrief(dryLocal),/Nearest current rain gauge/)
 assert.match(renderHazeBrief(dryLocal),/Border gauge · 0 km · 0 mm/)
+assert.match(renderHazeTimeline(dryLocal,{whyOpen:false}),/Why this outlook/)
+assert.doesNotMatch(renderHazeTimeline(dryLocal,{whyOpen:false}),/Border gauge/)
+assert.match(renderHazeTimeline(dryLocal,{whyOpen:true}),/Border gauge · 0 km · 0 mm/)
 assert.match(renderHazeBrief(dryLocal,{lang:'th'}),/สถานีวัดฝนใกล้ที่สุดที่มีค่าปัจจุบัน/)
 assert.doesNotMatch(renderHazeBrief(dryLocal),/Check PM2.5 at the same monitor after rain/)
 const foreignGauge = regionBrief({...borderOverview,rain_gauges:{...dryGauge,

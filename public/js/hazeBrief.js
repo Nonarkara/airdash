@@ -134,15 +134,29 @@ function dailyRain(receipt,code,asOfMs) {
   }).map(row => ({ ...row, source: receipt.source_id, zone: ICT }))
 }
 
+const gaugeNeighbors = new WeakMap()
+
+function nearbyGauges(receipt,point) {
+  const prior = gaugeNeighbors.get(receipt)
+  if (prior?.lat === point.lat && prior.lng === point.lng) return prior.rows
+  const rows = []
+  for (const row of receipt.points ?? []) {
+    const distanceKm = stationDistance(point,row)
+    if (distanceKm === null || distanceKm > MAX_NEARBY_KM
+      || !isConcentration(row.precipitation_mm) || !(row.interval_hours > 0)) continue
+    rows.push({ ...row, distanceKm, observedMs: instant(row.observed_at), expiresMs: instant(row.expires_at) })
+  }
+  // Retain the original input order at equal distances.
+  rows.sort((a,b) => a.distanceKm - b.distanceKm)
+  gaugeNeighbors.set(receipt, { lat: point.lat, lng: point.lng, rows })
+  return rows
+}
+
 function gaugeRain(receipt,point,report,history,asOfMs,localGauge) {
   if (!point || !receipt?.available) return null
-  const gauges = (receipt.points ?? []).map(row => ({ ...row, distanceKm: stationDistance(point,row),
-    observedMs: instant(row.observed_at), expiresMs: instant(row.expires_at) }))
-    .filter(row => row.distanceKm != null && row.distanceKm <= MAX_NEARBY_KM && row.observedMs <= asOfMs+5*60000 &&
-      row.expiresMs >= asOfMs && isConcentration(row.precipitation_mm) && row.interval_hours>0)
-    .sort((a,b) => a.distanceKm-b.distanceKm)
-  if (!gauges.length) return null
-  const gauge = gauges[0], startMs = gauge.observedMs-gauge.interval_hours*HOUR
+  const gauge = nearbyGauges(receipt,point).find(row => row.observedMs <= asOfMs+5*60000 && row.expiresMs >= asOfMs)
+  if (!gauge) return null
+  const startMs = gauge.observedMs-gauge.interval_hours*HOUR
   const before = history?.slots.map(slot => slot.sample).filter(row => row && row.timeMs <= startMs).at(-1)
   const after = history?.slots.map(slot => slot.sample).find(row => row && row.timeMs >= gauge.observedMs)
   const monitorDistance = stationDistance(report?.coordinates,gauge)
