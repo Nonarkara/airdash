@@ -1,11 +1,11 @@
-import { availableForecastDays } from '../forecastDate.js?v=2.4.147'
+import { availableForecastDays } from '../forecastDate.js?v=2.4.148'
 // Dated heuristic watch scores use a rain adjustment internally.
 // Displayed daily CAMS concentrations are the model values before that adjustment.
-import { on } from '../state.js?v=2.4.147'
-import { tr } from '../i18n.js?v=2.4.147'
-import { fmtNum, el } from '../fmt.js?v=2.4.147'
-import { getJson } from '../cache.js?v=2.4.147'
-import { flyToProvince } from '../map.js?v=2.4.147'
+import { on } from '../state.js?v=2.4.148'
+import { tr } from '../i18n.js?v=2.4.148'
+import { fmtNum, el } from '../fmt.js?v=2.4.148'
+import { getJson } from '../cache.js?v=2.4.148'
+import { flyToProvince } from '../map.js?v=2.4.148'
 
 export function initForecast() {
   const box = document.getElementById('forecast-strip')

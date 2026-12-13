@@ -1,9 +1,9 @@
 // The running tap: every pipeline event streams in here live. DOM capped so
 // weeks of uptime can't bloat the page; auto-scroll pauses when the operator
 // scrolls up to read.
-import { on, store } from '../state.js?v=2.4.147'
-import { tr } from '../i18n.js?v=2.4.147'
-import { el } from '../fmt.js?v=2.4.147'
+import { on, store } from '../state.js?v=2.4.148'
+import { tr } from '../i18n.js?v=2.4.148'
+import { el } from '../fmt.js?v=2.4.148'
 
 const MAX_ROWS = 300
 const SOURCE_LABEL = {

@@ -1,16 +1,9 @@
-import { buildHazeBrief, createHazePmSampler } from './hazeBrief.js?v=2.4.147'
-import { renderHazeSummary, renderHazeTimeline } from './hazeBriefView.js?v=2.4.147'
-import { escapeHtml as esc } from './fmt.js?v=2.4.147'
-import { createGaugeDetailLoader } from './regional-gauge-detail.js?v=2.4.147'
-
-const presets = {
-  'mae-sai': { lat: 20.438, lng: 99.880, country: 'TH', zone: 'Asia/Bangkok', label: { en: 'Mae Sai', th: 'แม่สาย' }, monitorId: 'TH:73t' },
-  tachileik: { lat: 20.453, lng: 99.881, country: 'MM', zone: 'Asia/Yangon', label: { en: 'Tachileik', th: 'ท่าขี้เหล็ก' } },
-  bangkok: { lat: 13.732, lng: 100.530, country: 'TH', zone: 'Asia/Bangkok', label: { en: 'Central Bangkok', th: 'ใจกลางกรุงเทพฯ' } },
-  'mae-sot': { lat: 16.711, lng: 98.572, country: 'TH', zone: 'Asia/Bangkok', label: { en: 'Mae Sot', th: 'แม่สอด' }, monitorId: 'TH:76t' },
-  'mae-hong-son': { lat: 19.302, lng: 97.969, country: 'TH', zone: 'Asia/Bangkok', label: { en: 'Mae Hong Son', th: 'แม่ฮ่องสอน' } },
-  singapore: { lat: 1.352, lng: 103.820, country: 'SG', zone: 'Asia/Singapore', label: { en: 'Singapore', th: 'สิงคโปร์' } },
-}
+import { buildHazeBrief, createHazePmSampler } from './hazeBrief.js?v=2.4.148'
+import { renderHazeSummary, renderHazeTimeline } from './hazeBriefView.js?v=2.4.148'
+import { escapeHtml as esc } from './fmt.js?v=2.4.148'
+import { createGaugeDetailLoader } from './regional-gauge-detail.js?v=2.4.148'
+import { REGION_PLACES, REGION_ZONES, regionPlace, regionalRoute, regionCountry, regionZone, zoneLabel } from './regional-places.js?v=2.4.148'
+import { withinPilot, verifiedProvince } from './hazePm.js?v=2.4.148'
 
 export function parseHazeCoordinates(text) {
   const numbers = /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*$/.exec(text)
@@ -69,31 +62,28 @@ function revealTime(timeline) {
   if (columnRect.left < left) chart.scrollLeft -= left - columnRect.left
 }
 
-export function createRegionalHazeView({ map, field, windView, tr, getLang, closeImagery, refreshOverview }) {
+export function createRegionalHazeView({ map, field, windView, tr, getLang, closeImagery, refreshOverview,
+  onContext = () => {} }) {
   const el = id => document.getElementById(id)
   const options = new URLSearchParams(location.search)
-  const initialProvince = /^\d{2}$/.test(options.get('province') ?? '') ? options.get('province') : null
-  const initialKey = Object.hasOwn(presets, options.get('place')) ? options.get('place') : 'mae-sai'
+  const route=regionalRoute(options)
+  const initialProvince=route.place ? null : route.province
   const mapFocus = matchMedia('(max-width:700px)')
   const timelinePanel = el('haze-timeline-panel'), timelineContent = el('haze-timeline-content')
   const dialog = el('haze-dialog'), timeline = el('haze-timeline'), slider = el('haze-time-slider')
-  const pinLayer = L.layerGroup().addTo(map)
+  let pinLayer
   const scale = document.querySelector('.pm-scale')
-  const legend = L.control({ position: 'topright' })
-  legend.onAdd = () => {
-    L.DomEvent?.disableClickPropagation(scale)
-    return scale
-  }
-  legend.addTo(map)
   let revealSelection = false
-  let overview, provincesGeojson, provinces = [], brief, home, comparison, homeMark, compareMark
+  let overview, provincesGeojson, geographyJob, provinceJob, provinces = [], brief, home, comparison=route.comparison, homeMark, compareMark
+  let country=route.country
   let homeRevision = 0, validTime = null, resetNotice = false, pendingTime = null
-  let fieldState = {}, stationOptions, provinceOptions, fallbackOutline
-  let dataset = 'thailand', imagery = false, frameRequest = 0
+  let fieldState = {}, stationOptions, provinceOptions, placeOptions, fallbackOutline
+  let dataset = country==='TH' ? 'thailand' : 'off', datasetManual=false, imagery = false, frameRequest = 0
   let whyWasOpen = false
   const gauges = createGaugeDetailLoader({ onChange: render, onRotation: refreshOverview })
   function loadOpenGaugeEvidence() {
-    if ((!mapFocus.matches || dialog.open) && timeline.querySelector('[data-haze-detail="why"][open]')) void gauges.open()
+    if ((home?.country==='TH'||brief?.selection.provinceCode) && (!map||!mapFocus.matches||dialog.open)
+      && timeline.querySelector('[data-haze-detail="why"][open]')) void gauges.open()
   }
   timeline.addEventListener('toggle', event => {
     if (event.target.dataset?.hazeDetail !== 'why' || !timeline.contains(event.target)) return
@@ -107,13 +97,15 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   area.disabled = false
   const myanmarOption = watch.querySelector('option[value="myanmar"]')
   if (myanmarOption) myanmarOption.dataset.t = 'เมียนมา|Myanmar'
-  watch.value = 'pin'
+  watch.value = home ? 'pin' : 'region'
   for (const id of ['haze-place-panel', 'haze-dataset-control', 'haze-timeline-panel']) el(id).hidden = false
   el('field-mode').closest('.field-controls').hidden = true
   el('fires').checked = false
   el('haze-dataset').value = dataset
   el('haze-dataset').onchange = () => {
     dataset = el('haze-dataset').value
+    datasetManual=true
+    if(dataset==='thailand'||dataset==='reported') ensureThaiBoundary()
     if (dataset !== 'off' && imagery) closeImagery()
     else render()
   }
@@ -132,24 +124,46 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     const active = target === 'comparison' ? comparison : home
     el('haze-zone').value = active?.manualZone ?? ''
     el('haze-zone').disabled = !active
-    const tip = target === 'comparison'
+    el('haze-country-context').value=active?.manualCountry??''
+    el('haze-country-context').disabled = !active || Boolean(active.country)
+    const tip = !map ? tr('เลือกสถานที่หรือป้อนพิกัด','Choose a place or enter coordinates.') : target === 'comparison'
       ? tr('แตะแผนที่เพื่อปักจุดเปรียบเทียบ หมุดสถานที่ของคุณยังอยู่ที่เดิม', 'Click the map to set the comparison pin. Your place stays pinned.')
       : tr('แตะแผนที่หรือป้อนพิกัดเพื่อปักสถานที่ของคุณ', 'Click the map or enter coordinates to pin your place.')
     el('haze-pick-tip').textContent = tip
     el('haze-clear-comparison').hidden = !comparison
+    el('haze-pin-area').disabled = !home
+    el('haze-open-timeline').hidden = !home
     el('haze-chiang-rai').hidden = !(dataset === 'thailand' && province('57') &&
       home?.mode !== 'province' && (home?.monitorId === 'TH:73t' || brief?.selection.provinceCode === '57') && !brief?.coverage.supported)
-    const current = new URLSearchParams(location.search)
-    if (home?.provinceCode) current.set('province', home.provinceCode)
-    else current.delete('province')
+    const current = shareParams()
+    current.delete('view')
     current.set('haze', '0')
     el('haze-layout-link').href = '/region.html?' + current.toString()
   }
 
+  function shareParams() {
+    const params=new URLSearchParams()
+    if (home?.id) params.set('place',home.id)
+    if (country&&!home?.id) params.set('country',country)
+    if (home?.provinceCode) params.set('province',home.provinceCode)
+    if (comparison?.id) params.set('compare',comparison.id)
+    if (route.text) params.set('view','text')
+    return params
+  }
+
+  function publishContext() {
+    const params=shareParams()
+    if (!home && initialProvince && !homeRevision) params.set('province',initialProvince)
+    const query=params.toString()
+    globalThis.history?.replaceState(null,'',location.pathname+(query?'?'+query:'')+(location.hash??''))
+    onContext(country,home)
+  }
+
   function focusHome() {
-    if (!home) return
+    if (!home || !map) return
     windView.unfocus()
-    map.setView([home.lat, home.lng], home.country === 'SG' ? 10 : 8, { animate: false })
+    if(comparison)map.fitBounds([[home.lat,home.lng],[comparison.lat,comparison.lng]],{maxZoom:9,padding:[40,36],animate:false})
+    else map.setView([home.lat, home.lng], home.country === 'SG' ? 10 : 8, { animate: false })
   }
 
   function setPoint(point, target = el('haze-pin-target').value, focus = false) {
@@ -157,9 +171,18 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     if (target === 'comparison') comparison = { ...point }
     else {
       home = { ...point }
+      country=home.country??home.manualCountry??null
       homeRevision++
+      if (!datasetManual || (dataset==='thailand'&&country&&country!=='TH')) {
+        dataset=country==='TH' ? 'thailand' : 'off'
+        datasetManual=false
+      }
     }
-    if (focus) {
+    const [[south,west],[north,east]]=regionCountry('TH').bounds
+    const couldBeThai=!point.country&&point.lat>=south&&point.lat<=north&&point.lng>=west&&point.lng<=east
+    if (couldBeThai || (point.country==='TH' && (map || point.mode!=='province'))) void ensureThaiBoundary()
+    if (point.country==='TH') void ensureThaiProvinces()
+    if (focus && map) {
       windView.unfocus()
       if (target === 'comparison' && home) {
         map.fitBounds([[home.lat, home.lng], [point.lat, point.lng]], { maxZoom: 8, padding: [36, 32], animate: false })
@@ -169,21 +192,24 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
       watch.value = 'pin'
     }
     render()
+    publishContext()
   }
 
   function choosePoint(lat, lng, focus = false) {
     el('haze-place').value = ''
     el('haze-station').value = ''
     const point = parseHazeCoordinates(`${lat}, ${lng}`)
-    if (point) setPoint(point, undefined, focus)
+    if (point) setPoint({...point,manualCountry:regionCountry(country)?.code}, undefined, focus)
   }
 
   function station(row, focus = false) {
     el('haze-place').value = ''
     el('haze-station').value = row.id
+    const areaId=row.country==='SG'&&row.source_type==='government regional reading' ? row.id.split(':')[1]?.toLowerCase() : null
+    const area=areaId ? regionPlace('sg-'+areaId) : null
     setPoint({
       lat: row.lat, lng: row.lng, country: row.country, monitorId: row.id, label: row.name,
-      zone: row.country === 'SG' ? 'Asia/Singapore' : 'Asia/Bangkok',
+      ...area, areaId, zone: area?.zone ?? regionCountry(row.country)?.zone ?? 'UTC',
     }, undefined, focus)
   }
 
@@ -195,24 +221,26 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     return fetch(path).then(response => response.ok ? response.json() : null).catch(() => null)
   }
 
-  const startRevision = homeRevision
-  geography('/geo/provinces.json').then(rows => {
-    if (Array.isArray(rows)) provinces = rows
-    if (initialProvince && homeRevision === startRevision) {
-      const point = province(initialProvince)
-      setPoint(point ?? presets[initialKey], 'home', true)
-    }
-    render()
-    el('haze-place').value = home?.provinceCode ? 'province:' + home.provinceCode : homeRevision === 1 ? initialKey : ''
-  })
-  geography('/geo/province-boundaries.geojson').then(geojson => {
-    provincesGeojson = geojson
-    if (!el('haze-basemap-status').hidden) drawFallbackOutline()
-    render()
-  })
+  function ensureThaiBoundary() {
+    geographyJob ??= geography('/geo/province-boundaries.geojson').then(geojson => {
+      provincesGeojson=geojson
+      if (home&&!home.country&&!datasetManual&&verifiedProvince(geojson,home)) dataset='thailand'
+      if (map && !el('haze-basemap-status').hidden) drawFallbackOutline()
+      render()
+    })
+    return geographyJob
+  }
+
+  function ensureThaiProvinces() {
+    provinceJob ??= geography('/geo/provinces.json').then(rows=>{
+      if (Array.isArray(rows)) provinces=rows
+      render()
+    })
+    return provinceJob
+  }
 
   function drawFallbackOutline() {
-    if (provincesGeojson?.features?.length && !fallbackOutline) {
+    if (map && provincesGeojson?.features?.length && !fallbackOutline) {
       fallbackOutline = L.geoJSON(provincesGeojson, {
         interactive: false, style: { color: '#4a6470', weight: 1, fill: false },
       }).addTo(map)
@@ -222,7 +250,41 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   el('haze-place').onchange = () => {
     const key = el('haze-place').value
     el('haze-station').value = ''
-    setPoint(presets[key] ?? (key.startsWith('province:') ? province(key.slice(9)) : null), undefined, true)
+    setPoint(selectPreset(key) ?? (key.startsWith('province:') ? province(key.slice(9)) : null), undefined, true)
+  }
+  el('haze-places').addEventListener('toggle',event=>{ if(event.target.open&&country==='TH')void ensureThaiProvinces() })
+  function selectPreset(key) {
+    const point=regionPlace(key)
+    if (!point) return null
+    const match=point.areaId ? overview?.observations?.find(row=>row.country==='SG' &&
+      row.source_type==='government regional reading' && row.id.toLowerCase()===`sg:${point.areaId}`) : null
+    return match ? {...point,monitorId:match.id} : point
+  }
+
+  function selectCountry(code) {
+    const selected=regionCountry(code)
+    country=selected?.code??null
+    home=null
+    homeRevision++
+    datasetManual=false
+    dataset='off'
+    el('haze-place').value=''
+    el('haze-station').value=''
+    watch.value='region'
+    windView?.unfocus()
+    map?.fitBounds(selected?.bounds??[[-11,92],[29,142]],{animate:false})
+    if(country==='TH')void ensureThaiProvinces()
+    render()
+    publishContext()
+  }
+
+  function selectNamed(key,target=el('haze-pin-target').value) {
+    const place=selectPreset(key)
+    if (place) {
+      el('haze-place').value=key
+      el('haze-station').value=''
+      setPoint(place,target,true)
+    }
   }
   el('haze-chiang-rai').onclick = () => {
     el('haze-pin-target').value = 'home'
@@ -241,13 +303,23 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     syncControls()
     render()
     el('haze-pin-target').focus()
+    publishContext()
   }
   el('haze-zone').onchange = () => {
     const active = el('haze-pin-target').value === 'comparison' ? comparison : home
     if (active) {
       active.manualZone = el('haze-zone').value || null
       render()
+      publishContext()
     }
+  }
+  el('haze-country-context').onchange=()=>{
+    const target=el('haze-pin-target').value
+    const active=target==='comparison'?comparison:home
+    if (!active||active.country) return
+    active.manualCountry=regionCountry(el('haze-country-context').value)?.code??null
+    if(target!=='comparison'){country=active.manualCountry;publishContext()}
+    render()
   }
   el('haze-point-form').onsubmit = event => {
     event.preventDefault()
@@ -260,12 +332,8 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     el('haze-point').removeAttribute('aria-invalid')
     el('haze-point-error').textContent = ''
   }
-  map.on('click', event => {
-    const point = event.latlng.wrap()
-    choosePoint(point.lat, point.lng)
-  })
   el('haze-open-timeline').onclick = () => {
-    if (mapFocus.matches) {
+    if (map&&mapFocus.matches) {
       el('haze-dialog-content').append(timelineContent)
       dialog.showModal()
       revealTime(timeline)
@@ -349,7 +417,7 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   }
 
   function mark(place, current, marker, lang, second = false) {
-    if (!place) {
+    if (!place||place.areaId) {
       if (marker) pinLayer.removeLayer(marker)
       return null
     }
@@ -378,9 +446,45 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     homeMark.getElement()?.classList?.toggle('haze-spot-west', overlap)
     compareMark.getElement()?.classList?.toggle('haze-spot-east', overlap)
   }
-  map.on('zoomend resize', spreadPins)
+  function attachMap(parts) {
+    if (pinLayer) return
+    ;({map,field,windView}=parts)
+    pinLayer = L.layerGroup().addTo(map)
+    const legend=L.control({position:'topright'})
+    legend.onAdd=()=>{ L.DomEvent?.disableClickPropagation(scale);return scale }
+    legend.addTo(map)
+    map.on('click', event => {
+      const point=event.latlng.wrap()
+      choosePoint(point.lat,point.lng)
+    })
+    map.on('zoomend resize',spreadPins)
+    if (home) { watch.value='pin';focusHome() }
+    else {
+      const selected=regionCountry(country)
+      if (selected) map.fitBounds(selected.bounds,{animate:false})
+    }
+    if(home?.country==='TH')void ensureThaiBoundary()
+    render()
+  }
 
   function paintChoices(lang) {
+    if (placeOptions!==lang) {
+      const selector=el('haze-place'), saved=selector.value
+      const group=el('haze-presets')
+      group.label=tr('สถานที่ในภูมิภาค','Southeast Asian places')
+      group.innerHTML=Object.values(REGION_PLACES).map(p=>`<option value="${p.id}">${esc(p.label[lang])} · ${esc(regionCountry(p.country)[lang])}</option>`).join('')
+      const context=el('haze-country-context'), savedCountry=context.value
+      context.innerHTML=`<option value="">${tr('ไม่ยืนยันประเทศ','Country unconfirmed')}</option>`+Object.values(REGION_PLACES)
+        .filter((p,i,all)=>all.findIndex(other=>other.country===p.country)===i)
+        .map(p=>`<option value="${p.country}">${esc(regionCountry(p.country)[lang])}</option>`).join('')
+      context.value=savedCountry
+      const zones=el('haze-zone'), savedZone=zones.value
+      zones.innerHTML=`<option value="">${tr('ตามสถานที่ที่ยืนยันแล้ว','Use confirmed place')}</option>`+Object.keys(REGION_ZONES)
+        .map(zone=>`<option value="${zone}">${esc(zoneLabel(zone))} · ${esc(zone)}</option>`).join('')
+      zones.value=savedZone
+      selector.value=saved
+      placeOptions=lang
+    }
     const entries = JSON.stringify(provinces.map(row => [row.provinceCode, row.provinceNameEn, row.provinceNameTh]))
     const provinceGroup = el('haze-provinces')
     provinceGroup.label = tr('จังหวัดในประเทศไทย', 'Thai provinces')
@@ -404,8 +508,28 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     const lang = getLang(), asOfMs = Date.now()
     paintChoices(lang)
     syncControls()
+    const picker=el('haze-dataset')
+    for (const option of picker.options??[]) {
+      if (option.value==='border') option.disabled=!overview?.regional_pm?.available && dataset!=='border'
+      if (option.value==='thailand') option.disabled=!!home?.country&&home.country!=='TH'&&dataset!=='thailand'
+    }
+    picker.value=dataset
+    el('haze-model-status').textContent=overview?.regional_pm?.available
+      ? home&&!withinPilot(home,overview.regional_pm)
+        ? tr('จุดนี้อยู่นอกกริดทดลองชายแดน','This place is outside the border pilot grid.')
+        : tr('แบบจำลองชายแดนใช้ได้เฉพาะจุดที่อยู่ในกริดทดลอง','Border model covers its pilot grid only.')
+      : tr('แบบจำลองชายแดนยังไม่พร้อม','The border model is unavailable.')
+    timelinePanel.hidden=!home
     if (!home) {
-      el('haze-place-summary').textContent = tr('กำลังหาตำแหน่งจังหวัด…', 'Locating your province…')
+      el('haze-place-summary').textContent = initialProvince&&!homeRevision
+        ? tr('กำลังหาตำแหน่งจังหวัด…','Locating your province…')
+        : tr('เลือกสถานที่เพื่อดูหลักฐานเฉพาะจุด','Choose a place for a local briefing.')
+      if(map){
+        homeMark=mark(null,null,homeMark,lang)
+        compareMark=mark(null,null,compareMark,lang,true)
+        paintField(asOfMs)
+        windView.sync(overview?.regional_wind,{point:null,origin:null,time:null})
+      }
       return
     }
     if (home.mode === 'province') {
@@ -418,10 +542,12 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
       provinceWeather: overview?.province_weather,
       rainGauges: gauges.receipt(),
     }
-    const scenarioOrigin = comparison && { ...comparison, zone: comparison.manualZone ?? comparison.zone }
+    const away=selectPreset(comparison?.id)??comparison
+    const scenarioOrigin = away && { ...away, zone: comparison.manualZone ?? away.zone }
+    const active = selectPreset(home.id)
     const selection = {
-      ...home, zone: home.manualZone ?? home.zone, dataset, validTime,
-      windLevel: windView.level(), scenarioOrigin,
+      ...home, ...(active?.monitorId && {monitorId:active.monitorId}), zone: home.manualZone ?? home.zone, dataset, validTime,
+      windLevel: windView?.level()??'surface', scenarioOrigin, regional:true, datasetManual,
     }
     brief = buildHazeBrief(evidence, selection, asOfMs)
     const resolved = resolveHazeTime(validTime, brief.blocks, asOfMs)
@@ -435,33 +561,47 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     slider.max = String(brief.blocks.length)
     slider.disabled = !brief.blocks.length
     slider.value = String(selectedIndex)
-    const timeLabel = validTime == null ? tr('ตอนนี้', 'Now') : localTime(validTime, lang) + ' ICT'
+    const zone=regionZone(brief.selection.zone)
+    const timeLabel = validTime == null ? tr('ตอนนี้', 'Now') : localTime(validTime,lang,zone)+' '+zoneLabel(zone,validTime,false)
     slider.setAttribute('aria-valuetext', timeLabel)
     el('haze-time-value').textContent = timeLabel
     el('haze-time-status').textContent = resetNotice ? tr('ช่วงเวลาที่เคยเลือกผ่านไปแล้ว เปลี่ยนเป็นช่วงถัดไปที่มีข้อมูล', 'The previous time has passed. The map moved to the next available time.') : ''
     syncControls()
     whyWasOpen = Boolean(timeline.querySelector('[data-haze-detail="why"][open]'))
-    const view = { lang, selectedTime: validTime, gaugeStatus: gauges.status(), whyOpen: whyWasOpen }
+    const view = { lang, selectedTime: validTime, gaugeStatus: home.country==='TH'||brief.selection.provinceCode ? gauges.status() : null,
+      whyOpen: whyWasOpen, textMode:!map }
     preserveDetails(el('haze-place-summary'), renderHazeSummary(brief, view))
     preserveDetails(timeline, renderHazeTimeline(brief, view))
     if (revealSelection) {
       revealTime(timeline)
       revealSelection = false
     }
+    if (!map) return
     paintField(asOfMs)
     const selectedPm = imagery || (dataset === 'reported' && validTime != null) ? null : brief.selected?.pm
     homeMark = mark(home, selectedPm, homeMark, lang)
     compareMark = mark(comparison, imagery ? null : brief.comparison?.away?.pm, compareMark, lang, true)
     spreadPins()
-    windView.sync(overview?.regional_wind, { point: home, origin: comparison, time: validTime })
+    windView.sync(overview?.regional_wind, { point: {...home,zone}, origin: scenarioOrigin, time: validTime })
   }
 
-  if (!initialProvince) {
-    el('haze-place').value = initialKey
-    setPoint(presets[initialKey], 'home', true)
-  } else {
-    render()
+  const suppliedMap = map ? {map,field,windView} : null
+  map=null
+  if (route.place) selectNamed(route.place.id,'home')
+  else if(initialProvince) {
+    const revision=homeRevision
+    void ensureThaiProvinces().then(()=>{
+      if(homeRevision!==revision)return
+      const point=province(initialProvince)
+      if(point) {
+        el('haze-place').value='province:'+initialProvince
+        setPoint(point,'home',true)
+      } else {homeRevision++;render();publishContext()}
+    })
   }
+  if(suppliedMap) attachMap(suppliedMap)
+  else render()
+  publishContext()
 
   return {
     update(value) {
@@ -478,6 +618,7 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
       if (fallbackOutline) map.removeLayer(fallbackOutline)
       fallbackOutline = null
     },
-    scenario, station, render, focusHome,
+    scenario, station, render, focusHome, attachMap, selectCountry, selectNamed, publishContext,
+    zone:()=>home ? brief?.selection.zone??home.zone??'UTC' : regionCountry(country)?.zone??'UTC', country:()=>country,
   }
 }

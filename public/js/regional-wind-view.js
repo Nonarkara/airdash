@@ -1,11 +1,12 @@
-import { windAt, airPath } from './wind-transport.js?v=2.4.147'
-import { windArrowSvg } from './wind.js?v=2.4.147'
-import { escapeHtml as esc } from './fmt.js?v=2.4.147'
-import { HOUR_STEPS, MARK_SEPARATION_PX, CHIP_HEIGHT_PX, clusterMarks, minSeparationPx, zoomForSeparation, focusZoom } from './hour-marks.js?v=2.4.147'
+import { windAt, airPath } from './wind-transport.js?v=2.4.148'
+import { windArrowSvg } from './wind.js?v=2.4.148'
+import { escapeHtml as esc } from './fmt.js?v=2.4.148'
+import { HOUR_STEPS, MARK_SEPARATION_PX, CHIP_HEIGHT_PX, clusterMarks, minSeparationPx, zoomForSeparation, focusZoom } from './hour-marks.js?v=2.4.148'
 export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLevel}){
  const vectors=L.layerGroup().addTo(map),track=L.layerGroup().addTo(map)
  let data=null,origin={lat:20,lng:98},offset=0,level='surface',lastPath=[],focusActive=false
  let point=null,mapTime=null,scenarioTime=null,hasOrigin=false,releaseChoices=''
+ const pathClock=time=>clock(time,unified?origin.zone??'UTC':undefined)
 
  const key=L.control({position:'bottomleft'});let keyNode;key.onAdd=()=>{keyNode=L.DomUtil.create('div','wind-map-key');return keyNode};key.addTo(map)
  const el=id=>document.getElementById(id)
@@ -33,8 +34,8 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
   const from=Math.floor(now/3600000)*3600000
   const hours=[...new Set((data?.points??[]).flatMap(p=>(p.hours??[]).map(h=>Date.parse(h.time))))].filter(at=>at>=from).sort((a,b)=>a-b)
   const options=[['selected',tr('ตามเวลาบนแผนที่','Use selected map time')+' · '+clock(time)],
-   ...hours.map(at=>[String(at),clock(at)])]
-  if(scenarioTime!=null&&!hours.includes(scenarioTime))options.push([String(scenarioTime),clock(scenarioTime)+' · '+tr('ไม่มีชั่วโมงนี้','Hour unavailable')])
+   ...hours.map(at=>[String(at),pathClock(at)])]
+  if(scenarioTime!=null&&!hours.includes(scenarioTime))options.push([String(scenarioTime),pathClock(scenarioTime)+' · '+tr('ไม่มีชั่วโมงนี้','Hour unavailable')])
   const signature=JSON.stringify(options)
   if(signature!==releaseChoices){
    scenarioPicker.innerHTML=options.map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')
@@ -51,22 +52,23 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
   const sampleHour=Math.floor(time/3600000)*3600000
   el('wind-time-label').textContent=unified?tr('ชั่วโมงตัวอย่าง','Sample hour')+' · '+clock(sampleHour):clock(start)
   paintScenarioTime(now,time)
-  const samplePoint=unified?(point??origin):origin
-  const w=windAt(data,samplePoint.lat,samplePoint.lng,time,level,now)
+  const samplePoint=unified?point:origin
+  const w=samplePoint?windAt(data,samplePoint.lat,samplePoint.lng,time,level,now):null
   const mapKey=[]
-  if(!unified||w&&el('wind').checked)mapKey.push((level==='surface'?'10 m · ':'850 hPa · ')+tr('ลูกศรชี้ตามลม · km/h','Arrows point downwind · km/h'))
+  const grid=unified&&!point&&el('wind').checked&&Array.isArray(data?.points)
+  if(!unified||(w||grid)&&el('wind').checked)mapKey.push((level==='surface'?'10 m · ':'850 hPa · ')+tr('ลูกศรชี้ตามลม · km/h','Arrows point downwind · km/h'))
   if(!unified||hasOrigin&&(w||scenarioTime!=null))mapKey.push(tr('เส้น +ชม. คือสถานการณ์ลมสมมุติ','+h path shows an air-movement scenario'))
   if(!unified||el('fires').checked)mapKey.push(tr('ช่องส้ม: การตรวจจับไฟ 48 ชม.','Orange cells: 48h fire detections'))
   const keyBase=mapKey.join('\n')
   keyNode.textContent=keyBase
   keyNode.hidden=!keyBase
-  if(unified&&el('wind').checked&&w){
+  if(unified&&el('wind').checked&&(w||grid)){
    for(const p of data.points){
     const v=windAt(data,p.lat,p.lng,time,level,now)
     if(!v||v.speed<.5)continue
     L.marker([p.lat,p.lng],{interactive:false,icon:L.divIcon({className:'wind-grid-label',iconSize:[46,40],iconAnchor:[23,20],html:`${windArrowSvg(v.towards,{size:24})}<span>${Math.round(v.speed)}</span>`})}).addTo(vectors)
    }
-   if(w.speed>=.5&&point)L.marker([point.lat,point.lng],{
+   if(w?.speed>=.5&&point&&!point.areaId)L.marker([point.lat,point.lng],{
     interactive:false,keyboard:false,zIndexOffset:850,
     icon:L.divIcon({className:'haze-pin-wind',iconSize:[32,32],iconAnchor:[16,49],html:windArrowSvg(w.towards,{size:30})}),
    }).addTo(vectors)
@@ -75,7 +77,7 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
   el('wind-receipt').textContent=data?.fetched_at?tr('ดึงพยากรณ์','Forecast retrieved')+' '+clock(data.fetched_at):tr('ยังไม่มีลมรายชั่วโมง','No hourly wind receipt')
   el('wind-level-note').textContent=level==='surface'?tr('10 ม. เหนือพื้นดิน · กริดห่าง 6° ไม่เห็นลมหุบเขา','10 m above ground · 6° samples cannot resolve valley winds'):tr('850 hPa ≈ 1.5 กม. เหนือทะเล อาจอยู่ใต้ภูเขา ไม่ใช่ความสูงควัน','850 hPa ≈ 1.5 km above sea level; may intersect terrain. Not smoke height.')
   el('wind-position').textContent=unified&&!hasOrigin?tr('เลือกจุดเปรียบเทียบหรือจุดเริ่มเส้นทาง', 'Choose a comparison point or scenario origin'):`${origin.lat.toFixed(2)}°, ${origin.lng.toFixed(2)}°`
-  if(!w){el('wind-reading').setAttribute('aria-label',tr('รายละเอียดลม · ไม่มีข้อมูล','Wind details · unavailable'));el('wind-rain').textContent='';el('wind-reading').textContent=tr('ไม่มีลมรายชั่วโมง','Wind unavailable');el('wind-path-summary').textContent=tr('ไม่วาดเส้นทางเมื่อข้อมูลขาดหรือเก่า','No path drawn with missing or stale winds');el('wind-steps').innerHTML='';if(!unified||!hasOrigin||scenarioTime==null)return}
+  if(!w){el('wind-reading').setAttribute('aria-label',tr('รายละเอียดลม · ไม่มีข้อมูล','Wind details · unavailable'));el('wind-rain').textContent='';el('wind-reading').textContent=unified&&!point?tr('เลือกจุดดูลม','Choose place for wind'):tr('ไม่มีลมรายชั่วโมง','Wind unavailable');el('wind-path-summary').textContent=tr('ไม่วาดเส้นทางเมื่อข้อมูลขาดหรือเก่า','No path drawn with missing or stale winds');el('wind-steps').innerHTML='';if(!unified||!hasOrigin||scenarioTime==null)return}
   if(w){
   el('wind-reading').setAttribute('aria-label',tr('รายละเอียดลม','Wind details')+` · ${Math.round(w.speed)} km/h · ${w.speed<.5?tr('ลมสงบ','calm'):compass(w.towards)+' '+Math.round(w.towards)+'°'} · ${level==='surface'?'10 m':'850 hPa'}`)
   el('wind-reading').innerHTML=w.speed<.5?`<strong>0 <small>km/h</small></strong><span>${tr('ลมสงบ','Calm')}</span>`:`${windArrowSvg(w.towards,{size:32})}<strong>${Math.round(w.speed)} <small>km/h</small></strong><span>→ ${compass(w.towards)} <small>${Math.round(w.towards)}°</small></span>`
@@ -93,7 +95,7 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
    return
   }
   if(unified&&!windAt(data,origin.lat,origin.lng,start,level,now)){
-   el('wind-path-summary').textContent=tr('ไม่มีลมที่จุดเริ่ม · ','Wind unavailable at the path origin · ')+clock(start)
+   el('wind-path-summary').textContent=tr('ไม่มีลมที่จุดเริ่ม · ','Wind unavailable at the path origin · ')+pathClock(start)
    el('wind-steps').innerHTML=''
    return
   }
@@ -108,7 +110,7 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
   const marks=steps.filter(p=>HOUR_STEPS.includes(p.hours)).map(p=>{const pt=map.latLngToContainerPoint([p.lat,p.lng]);return {hours:p.hours,x:pt.x,y:pt.y,time:p.time}})
   const groups=clusterMarks(marks)
   for(const g of groups){
-   const tip=g.hours.length===1?clock(g.times[0]):g.hours.map((h,i)=>`+${h}h ${clock(g.times[i])}`).join(' · ')
+   const tip=g.hours.length===1?pathClock(g.times[0]):g.hours.map((h,i)=>`+${h}h ${pathClock(g.times[i])}`).join(' · ')
    L.marker(map.containerPointToLatLng([g.x,g.y]),{icon:L.divIcon({className:'wind-hour-mark',iconSize:[g.width,CHIP_HEIGHT_PX],iconAnchor:[g.width/2,CHIP_HEIGHT_PX/2],html:`<span>${g.label}</span>`})}).bindTooltip(tip).addTo(track)
   }
   // When the marks cannot be read apart, the map says so instead of
@@ -122,8 +124,8 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
   const last=path.points.at(-1)
   if(!last)return
   el('wind-path-summary').textContent=`${tr('เส้นทางอากาศสมมุติ','Air-movement scenario')} · ${last.hours.toFixed(1)} h · ${Math.round(path.distance??0)} km${path.complete?'':' · '+tr('หยุดเมื่อข้อมูลขาด/พ้นกริด','stopped at data/grid gap')}`
-  if(unified)el('wind-path-summary').textContent+=` · ${clock(start)}`
-  el('wind-steps').innerHTML=steps.filter(p=>HOUR_STEPS.includes(p.hours)).map(p=>`<li><time>+${p.hours}h</time><span>${esc(new Date(p.time).toLocaleTimeString('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'})+' ICT'+(new Date(p.time+7*3600000).toISOString().slice(0,10)!==new Date(start+7*3600000).toISOString().slice(0,10)?' '+new Date(p.time+7*3600000).toISOString().slice(5,10):''))}</span><span>${p.lat.toFixed(2)}°, ${p.lng.toFixed(2)}°</span></li>`).join('')
+  if(unified)el('wind-path-summary').textContent+=` · ${pathClock(start)}`
+  el('wind-steps').innerHTML=steps.filter(p=>HOUR_STEPS.includes(p.hours)).map(p=>`<li><time>+${p.hours}h</time><span>${esc(pathClock(p.time))}</span><span>${p.lat.toFixed(2)}°, ${p.lng.toFixed(2)}°</span></li>`).join('')
  }
  function select(lat,lng){focusActive=false;origin={lat,lng};el('wind-origin').value='custom';draw()}
  if(!unified)map.on('click',e=>select(e.latlng.lat,e.latlng.lng))
@@ -177,7 +179,7 @@ export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLe
   mapTime=selection.time
   hasOrigin=Boolean(selection.origin)
   const next=selection.origin??selection.point
-  if(next)origin={lat:next.lat,lng:next.lng}
+  if(next)origin={lat:next.lat,lng:next.lng,zone:next.zone}
   if(!hasOrigin)scenarioTime=null
   const picker=el('wind-origin'),coordValue=`${origin.lat},${origin.lng}`
   picker.value=hasOrigin&&[...picker.options].some(option=>option.value===coordValue)?coordValue:'custom'

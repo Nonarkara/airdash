@@ -1,21 +1,29 @@
 import { AIR_OBSERVATION_WINDOW_MS, parseAirObservationTime } from './observationCoverage.js'
 import { isoTime } from './hazeEvidence.js'
+import { REGION_COUNTRIES } from '../public/js/regional-places.js'
 
 // Regional overview: direct official concentrations remain separate from
 // national indices and satellite context. No invented country-wide averages.
-export const COUNTRIES = [
-  ['TH','Thailand','ไทย',15.4,101,'PCD / Air4Thai','https://air4thai.pcd.go.th/','connected','Source-reported station PM2.5; averaging window not supplied in our normalized rows.'],
-  ['SG','Singapore','สิงคโปร์',1.35,103.82,'NEA / data.gov.sg','https://data.gov.sg/datasets?query=pm2.5','connected','Five regional one-hour PM2.5 readings, not five individual monitor locations.'],
-  ['ID','Indonesia','อินโดนีเซีย',-2.5,118,'Ministry of Environment / PPMU','https://ppmu.kemenlh.go.id/portal/','reference','Official ISPU portal; automated access not verified. ISPU is not a concentration.'],
-  ['MY','Malaysia','มาเลเซีย',4.2,108,'Department of Environment / APIMS','https://apims.doe.gov.my/','reference','Official API index portal; numeric ingestion not connected. API here means Air Pollutant Index.'],
-  ['VN','Vietnam','เวียดนาม',16,107.5,'Centre for Environmental Monitoring / VN Air','https://cem.gov.vn/','reference','Official monitoring portal; machine-readable national feed not verified.'],
-  ['PH','Philippines','ฟิลิปปินส์',12,123,'DENR / EMB NCR','https://ncr.emb.gov.ph/realtimeairmonitoring/','reference','Official regional live monitoring exists; no unified national feed connected.'],
-  ['KH','Cambodia','กัมพูชา',12.6,105,'Ministry of Environment / NCSD','https://ncsd.moe.gov.kh/dcc/data-portal','reference','Monitoring platform reference; current numerical feed and reuse terms not verified.'],
-  ['LA','Laos','ลาว',18,103,'MONRE / NRERI air monitoring','https://aqm-monre.gov.la/monre/Home?lang=en','reference','Official table includes 24-hour PM and mixed-age records. Not connected; check each observation time.'],
-  ['MM','Myanmar','เมียนมา',20,96,'MONREC','https://www.monrec.gov.mm/','reference','Agency reference; no current official machine-readable concentration feed verified.'],
-  ['BN','Brunei Darussalam','บรูไน',4.8,114.7,'JASTRe','https://www.env.gov.bn/','reference','Official PSI updates are published as imagery; no concentration feed connected.'],
-  ['TL','Timor-Leste','ติมอร์-เลสเต',-8.8,126,'DNMG','https://www.dnmg.gov.tl/en/','reference','Official weather and air-quality advisories; no numerical PM feed connected.'],
-].map(([code,name_en,name_th,lat,lng,agency,url,integration,note_en])=>({code,name_en,name_th,lat,lng,agency,url,integration,note_en}))
+const mapAnchors = {
+  TH:[15.4,101],SG:[1.35,103.82],ID:[-2.5,118],MY:[4.2,108],VN:[16,107.5],PH:[12,123],
+  KH:[12.6,105],LA:[18,103],MM:[20,96],BN:[4.8,114.7],TL:[-8.8,126],
+}
+const countryNotes = {
+  TH:'Source-reported station PM2.5; averaging window not supplied in our normalized rows.',
+  SG:'NEA one-hour reporting area means. Label positions represent areas.',
+  ID:'Official BMKG concentrations are a reference. Automated access is unverified.',
+  MY:'APIMS publishes the Air Pollutant Index in its native scale.',
+  VN:'Official VN_AQI monitoring portal. Machine-readable concentrations are unverified.',
+  LA:'Check the age and 24-hour period of each report.',
+  BN:'Official PSI updates are a reference. No concentration feed is connected.',
+  TL:'Official public weather warnings. No numerical PM feed is connected.',
+}
+export const COUNTRIES = Object.values(REGION_COUNTRIES).map(c=>{
+  const [lat,lng]=mapAnchors[c.code]
+  return {code:c.code,iso3:c.iso3,name_en:c.en,name_th:c.th,lat,lng,agency:c.agency,url:c.url,
+    integration:c.hasObservations?'connected':'reference',
+    note_en:countryNotes[c.code]??'Agency reference. Numerical integration remains unverified.'}
+})
 
 export const REGIONAL_RESOURCES = [
   {name:'GDACS flood episodes',url:'https://www.gdacs.org/',role:'Connected: 14-day reported flood episodes, refreshed every 30 minutes. Centroids are not flood footprints. Alert colour describes humanitarian impact, not street-level danger.'},

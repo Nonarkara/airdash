@@ -1,12 +1,44 @@
-import { showOperationsReport } from './operationsReport.js?v=2.4.147'
+import { showOperationsReport } from './operationsReport.js?v=2.4.148'
 // Research Paper panel — renders the full bilingual academic paper inside
 // the About overlay's "Research Paper" tab, with custom SVG infographics,
 // the complete source catalog, citations, and CSV dataset download.
-import { on, store, setLang } from '../state.js?v=2.4.147'
-import { getJson } from '../cache.js?v=2.4.147'
-import { escapeHtml } from '../fmt.js?v=2.4.147'
+import { on, store, setLang } from '../state.js?v=2.4.148'
+import { getJson } from '../cache.js?v=2.4.148'
+import { escapeHtml } from '../fmt.js?v=2.4.148'
+import { REGION_COUNTRIES, zoneLabel } from '../regional-places.js?v=2.4.148'
+import { countryCoverage, coverageLabel } from '../regional-directory.js?v=2.4.148'
 
 function tr(th, en) { return store.lang === 'th' ? th : en }
+
+function sectionRegionalCoverage() {
+  return `<section id="rp-regional">
+    <h2>${tr('หลักฐานเอเชียตะวันออกเฉียงใต้','Southeast Asia evidence')}</h2>
+    <p>${tr('AirDash เชื่อมต่อรายงาน PM2.5 จากไทยและสิงคโปร์ แผนที่ภูมิภาคแสดงข้อจำกัดของแหล่งข้อมูลแต่ละพื้นที่',
+      'AirDash connects PM2.5 reports from Thailand and Singapore. Regional watch shows source coverage and gaps by place.')}</p>
+    <p><a href="/region.html?view=text">${tr('เปิดมุมมองภูมิภาคแบบข้อความ','Open regional text view')}</a></p>
+    <button type="button" data-check-regional>${tr('ตรวจเวลารายงานล่าสุด','Check latest regional report times')}</button>
+    <div role="status" data-regional-report></div>
+  </section>`
+}
+
+async function regionalResearchStatus(section){
+  const button=section.querySelector('[data-check-regional]')
+  const report=section.querySelector('[data-regional-report]')
+  button.disabled=true
+  try {
+    const overview=await getJson('/api/region?view=haze-v1',60_000)
+    const now=Date.now()
+    report.innerHTML='<ul>'+Object.values(REGION_COUNTRIES).map(country=>{
+      const result=countryCoverage(country,overview,now,'error')
+      const at=result.newest && country.zone ? new Intl.DateTimeFormat(store.lang==='th'?'th-TH-u-ca-gregory':'en-GB',{
+        timeZone:country.zone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
+      }).format(new Date(result.newest))+' '+zoneLabel(country.zone,Date.parse(result.newest),false):''
+      return `<li>${escapeHtml(country[store.lang]??country.en)} · ${escapeHtml(coverageLabel(result.state,tr))}${at?' · '+escapeHtml(at):''}</li>`
+    }).join('')+'</ul>'
+  }catch{
+    report.textContent=tr('ยังตรวจข้อมูลภูมิภาคไม่ได้','Regional report times are unavailable.')
+  }finally{button.disabled=false}
+}
 
 // ── SVG generators ──────────────────────────────────────────────────────────
 
@@ -1566,6 +1598,7 @@ function paint() {
     sectionDanger(),
     sectionArchitecture(),
     sectionSources(catalog),
+    sectionRegionalCoverage(),
     sectionScore(),
     sectionWashout(),
     sectionEnso(),
@@ -1583,6 +1616,9 @@ function paint() {
     <p>${tr('เลือกประเด็น แล้วอ่านหลักฐาน วิธีคำนวณ และข้อจำกัดคู่กัน', 'Choose a question. Read the evidence, calculation and limits together.')}</p>
     </div>
   </aside><article class="rp-reading" tabindex="0" aria-label="${tr('เนื้อหาเอกสารวิจัย', 'Research paper')}"><div class="rp-paper">${sections.join('')}</div></article>`
+  container.querySelector('[data-check-regional]')?.addEventListener('click',event=>{
+    void regionalResearchStatus(event.currentTarget.closest('section'))
+  })
 
   // Re-paint bilingual nodes
   for (const node of container.querySelectorAll('[data-th][data-en]')) {

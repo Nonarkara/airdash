@@ -223,7 +223,8 @@ const singapore = {...report('SG:central',{...sg,label:'Central'},18),source:'NE
 const nearSingapore = regionBrief({observations:[singapore]},{...sg,dataset:'reported',monitorId:'SG:central'})
 assert.equal(nearSingapore.current.reported.sourceType,'reporting_area')
 assert.match(renderHazeBrief(nearSingapore),/1-hour mean/)
-assert.match(renderHazeSummary(nearSingapore),/regional label/)
+assert.match(renderHazeSummary(nearSingapore),/Singapore regional reading/)
+assert.doesNotMatch(renderHazeSummary(nearSingapore),/regional label|km away/)
 assert.equal(nearSingapore.current.estimate,null)
 
 const cluster = [{id:'x',lat:13,lng:100,pm25:0},{id:'y',lat:13.1,lng:100.1,pm25:37.5},{id:'x',lat:13.2,lng:100.05,pm25:10}]

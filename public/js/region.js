@@ -1,58 +1,130 @@
-import { createRegionalWindView } from './regional-wind-view.js?v=2.4.147'
-import { fireView, fireOpacity } from './regional-fire-view.js?v=2.4.147'
-import { createPollutionField } from './layers/pollution-field.js?v=2.4.147'
-import { escapeHtml as esc } from './fmt.js?v=2.4.147'
-import { readPreference, writePreference } from './preferences.js?v=2.4.147'
+import { createRegionalWindView } from './regional-wind-view.js?v=2.4.148'
+import { fireView, fireOpacity } from './regional-fire-view.js?v=2.4.148'
+import { createPollutionField } from './layers/pollution-field.js?v=2.4.148'
+import { escapeHtml as esc } from './fmt.js?v=2.4.148'
+import { readPreference, writePreference } from './preferences.js?v=2.4.148'
+import { createRegionalDirectory } from './regional-directory.js?v=2.4.148'
+import { regionCountry, regionPlace, regionZone, regionalRoute, zoneLabel } from './regional-places.js?v=2.4.148'
+import { clock as formatClock } from './hazeBriefView.js?v=2.4.148'
+
 let lang=readPreference('ad_lang')==='th'?'th':'en'
 const tr=(th,en)=>lang==='th'?th:en
-const whole=[[-11,92],[28,142]]
-const hazeRequested=new URLSearchParams(location.search).get('haze')!=='0'
-const hazeModule=hazeRequested?await import('./regional-haze-view.js?v=2.4.147').catch(()=>null):null
+const whole=[[-11,92],[29,142]]
+const route=regionalRoute(new URLSearchParams(location.search))
+const hazeModule=route.classic?null:await import('./regional-haze-view.js?v=2.4.148').catch(()=>null)
 const hazeEnabled=Boolean(hazeModule)
-let hazeView,obsMarkerSignature,fireMarkerSignature
-const map=L.map('regional-map',{minZoom:3,maxZoom:12,preferCanvas:true,fadeAnimation:false,zoomAnimation:false,markerZoomAnimation:false}).fitBounds(whole)
-map.attributionControl.setPrefix(false)
-const basemap=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,attribution:'Esri, HERE, Garmin · © OpenStreetMap'}).addTo(map)
-const pm=L.layerGroup().addTo(map),fire=L.layerGroup().addTo(map)
-const field=createPollutionField().addTo(map)
-
-const floods=L.layerGroup().addTo(map)
-
-const fireBounds=L.rectangle([[4,92],[29,110]],{weight:1,dashArray:'6 6',color:'#86551c',fill:false,interactive:false}).addTo(map)
+let hazeView,obsMarkerSignature,fireMarkerSignature,hasTile
+let map,basemap,pm,fire,field,floods,fireBounds,windViewUI
 let data=null,imagery=null,loading=false,lastError=false,refreshFollowups=0,refreshFollowupTimer=null
 const byId=id=>document.getElementById(id)
-function clock(time){if(!time)return '—';const date=new Date(time);return Number.isFinite(date.getTime())?date.toLocaleString(lang==='th'?'th-TH':'en-GB',{timeZone:'Asia/Bangkok',hour12:false})+' ICT':'—'}
-const windViewUI=createRegionalWindView({
- map,tr,clock,unified:hazeEnabled,
- onLevel:()=>hazeView?.render(),
- onOrigin:(lat,lng,label)=>hazeView?.scenario(lat,lng,label),
-})
-basemap.on('tileerror',()=>hazeView?.basemapUnavailable())
-basemap.on('tileload',()=>hazeView?.basemapAvailable())
 
-// A test hook: the live check has to be able to read the map's zoom and
-// centre, or it cannot prove that a focused path survives a resize — it
-// would be comparing two nulls and calling it a pass.
-window.__regionMap=map
+function clock(time,zone=hazeView?.zone()??(route.classic?'Asia/Bangkok':'UTC')){
+ const at=typeof time==='number'?time:Date.parse(time)
+ return Number.isFinite(at)?formatClock(at,lang,regionZone(zone))+' '+zoneLabel(zone,at):'—'
+}
+
+const directory=createRegionalDirectory({
+ tr,getLang:()=>lang,clock,
+ selectCountry(code) {
+  if(hazeView)return hazeView.selectCountry(code)
+  directory.context(code,null)
+  map?.fitBounds(regionCountry(code)?.bounds??whole,{animate:false})
+ },
+ selectPlace(key) {
+  if(hazeView)return hazeView.selectNamed(key)
+  const place=regionPlace(key)
+  if(place){directory.context(place.country,place);map?.setView([place.lat,place.lng],8,{animate:false})}
+ },
+})
+document.body.classList.add(route.text?'region-text':'region-map-pending')
+document.body.classList.toggle('region-classic',route.classic)
+byId('region-locate').hidden=false
+if(hazeEnabled){
+ hazeView=hazeModule.createRegionalHazeView({
+  tr,getLang:()=>lang,refreshOverview:()=>load(),onContext:directory.context,
+  closeImagery:()=>{if(byId('imagery').value!=='none'){byId('imagery').value='none';setImagery()}},
+ })
+}else directory.context(null,null)
+
+function loadLeaflet(){
+ if(globalThis.L)return Promise.resolve(true)
+ return new Promise(resolve=>{
+  const style=document.createElement('link')
+  style.rel='stylesheet'
+  style.href='/vendor/leaflet/leaflet.css'
+  document.head.append(style)
+  const script=document.createElement('script')
+  script.src='/vendor/leaflet/leaflet.js'
+  const timer=setTimeout(()=>finish(false),5000)
+  function finish(ok){clearTimeout(timer);resolve(ok)}
+  script.onload=()=>finish(Boolean(globalThis.L))
+  script.onerror=()=>finish(false)
+  document.head.append(script)
+ })
+}
+
+async function enableMap(){
+ if(route.text)return
+ const ready=await loadLeaflet()
+ document.body.classList.remove('region-map-pending')
+ if(!ready) {
+  document.body.classList.add('region-text')
+  byId('region-map-failed').hidden=false
+  byId('region-mode').hidden=true
+  return
+ }
+ map=L.map('regional-map',{minZoom:3,maxZoom:12,preferCanvas:true,fadeAnimation:false,zoomAnimation:false,markerZoomAnimation:false}).fitBounds(whole)
+ window.__regionMap=map
+ map.attributionControl.setPrefix(false)
+ pm=L.layerGroup().addTo(map)
+ fire=L.layerGroup().addTo(map)
+ field=createPollutionField().addTo(map)
+ floods=L.layerGroup().addTo(map)
+ fireBounds=L.rectangle([[4,92],[29,110]],{weight:1,dashArray:'6 6',color:'#86551c',fill:false,interactive:false}).addTo(map)
+ windViewUI=createRegionalWindView({
+  map,tr,clock,unified:hazeEnabled,
+  onLevel:()=>hazeView?.render(),
+  onOrigin:(lat,lng,label)=>hazeView?.scenario(lat,lng,label),
+ })
+ if(hazeEnabled){
+  hazeView.attachMap({map,field,windView:windViewUI})
+  if(!byId('fires').checked){map.removeLayer(fire);map.removeLayer(fireBounds)}
+ }else fitWatchArea()
+ basemap=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,attribution:'Esri, HERE, Garmin · © OpenStreetMap'})
+ basemap.on('tileerror',()=>{if(!hasTile)hazeView?.basemapUnavailable()})
+ basemap.on('tileload',()=>{hasTile=true;hazeView?.basemapAvailable()})
+ basemap.addTo(map)
+ const resizeMap=()=>map.invalidateSize({animate:false,debounceMoveend:true})
+ if(typeof ResizeObserver==='function')new ResizeObserver(resizeMap).observe(byId('regional-map'))
+ requestAnimationFrame(resizeMap)
+ map.on('resize',event=>{
+  if(hazeView)return
+  if(Math.abs(event.newSize.x-event.oldSize.x)<20&&Math.abs(event.newSize.y-event.oldSize.y)<20)return
+  if(windViewUI.isFocused())windViewUI.focus()
+  else fitWatchArea()
+ })
+ paint()
+}
+
 function translate(){document.documentElement.lang=lang;
- byId('haze-dataset').setAttribute('aria-label',tr('ข้อมูลฝุ่นบนแผนที่','Map PM data'));byId('watch-area').setAttribute('aria-label',tr('พื้นที่เฝ้าระวัง','Watch area'));for(const n of document.querySelectorAll('[data-t]')){const [th,en]=n.dataset.t.split('|');n.textContent=tr(th,en)}byId('language').textContent=lang==='th'?'EN':'ไทย';paint();setImagery()}
+ byId('haze-dataset').setAttribute('aria-label',tr('ข้อมูลฝุ่นบนแผนที่','Map PM data'));byId('watch-area').setAttribute('aria-label',tr('พื้นที่เฝ้าระวัง','Watch area'));for(const n of document.querySelectorAll('[data-t]')){const [th,en]=n.dataset.t.split('|');n.textContent=tr(th,en)}byId('language').textContent=lang==='th'?'EN':'ไทย';hazeView?.publishContext();directory.translate();paint();setImagery()}
 byId('language').onclick=()=>{lang=lang==='th'?'en':'th';writePreference('ad_lang',lang);translate()}
-byId('reset-map').onclick=()=>{windViewUI.unfocus();byId('watch-area').value='region';map.fitBounds(whole,{animate:false})}
+byId('reset-map').onclick=()=>{windViewUI?.unfocus();byId('watch-area').value='region';map?.fitBounds(whole,{animate:false})}
 const watchAreas={region:whole,mainland:[[4,92],[29,110]],myanmar:[[9,92],[29,102]],indonesia:[[-11,95],[6,142]]}
-function fitWatchArea(){map.fitBounds(watchAreas[byId('watch-area').value]??whole,{animate:false})}
+function fitWatchArea(){map?.fitBounds(watchAreas[byId('watch-area').value]??whole,{animate:false})}
 fitWatchArea()
 byId('watch-area').onchange=()=>{if(hazeView&&byId('watch-area').value==='pin'){hazeView.focusHome();return}fitWatchArea();if(hazeView)return;const seeds={myanmar:[20,98],indonesia:[0,114],mainland:[20,98],region:[20,98]};windViewUI.select(...seeds[byId('watch-area').value])}
-map.on('resize',e=>{
- // Scrollbar/layout-size changes must not reset the user's geographic task.
- if(hazeView)return
- if(Math.abs(e.newSize.x-e.oldSize.x)<20&&Math.abs(e.newSize.y-e.oldSize.y)<20)return
- if(windViewUI.isFocused())windViewUI.focus();else fitWatchArea()
-})
 byId('open-directory').onclick=()=>{byId('country-directory').open=true}
-byId('floods').onchange=()=>byId('floods').checked?floods.addTo(map):map.removeLayer(floods)
-byId('fires').onchange=()=>{byId('fires').checked?fire.addTo(map):map.removeLayer(fire)}
+byId('floods').onchange=()=>{if(map)byId('floods').checked?floods.addTo(map):map.removeLayer(floods)}
+byId('fires').onchange=()=>{
+ if(!map)return
+ if(byId('fires').checked){fire.addTo(map);fireBounds.addTo(map)}
+ else{map.removeLayer(fire);map.removeLayer(fireBounds)}
+ windViewUI.draw()
+}
 let imageryKey
 function setImagery(){
+ if(!map)return
  const id=byId('imagery').value
  if(imagery&&imageryKey!==id){map.removeLayer(imagery);imagery=null}
  imageryKey=id
@@ -73,12 +145,13 @@ function setImagery(){
 }
 byId('imagery').onchange=()=>{if(!hazeView&&byId('imagery').value!=='none'){byId('field-mode').value='off';paintField()}setImagery()}
 function paintField(){
+ if(!map)return
  const mode=byId('field-mode').value,outlook=data?.pollution_outlook
  document.querySelector('.pm-scale').hidden=mode==='off'
  byId('time-control').hidden=mode!=='model'
  let points=[],note=''
  if(mode==='observed'){
-  points=(data?.observations??[]).filter(r=>r.status==='current'&&Date.now()-Date.parse(r.observed_at)<=90*60000)
+  points=(data?.observations??[]).filter(r=>r.source_type==='government station'&&r.status==='current'&&Date.now()-Date.parse(r.observed_at)<=90*60000)
   note=tr('ค่าระหว่างจุดเป็นการประมาณ ไม่ใช่ค่าตรวจวัด: ต้องมีอย่างน้อย 3 จุดใน 60 กม. และห่างจุดใกล้สุดไม่เกิน 30 กม. ช่องว่างไม่ใช่อากาศสะอาด ช่วงเฉลี่ยไทย/สิงคโปร์ต่างกัน','Estimated between reports, not measured everywhere: at least 3 points within 60 km and a point within 30 km. Blank means unsupported, not clean. Thai/Singapore averaging periods differ.')
  }else if(mode==='model'){
   const fresh=outlook?.available&&Date.now()-Date.parse(outlook.issued_at)<=13*3600000
@@ -95,11 +168,22 @@ function paintField(){
 byId('field-mode').onchange=()=>{if(byId('field-mode').value!=='off'){byId('imagery').value='none';setImagery()}paintField()}
 byId('field-time').oninput=paintField
 function paint(){
- if(!data){hazeView?.render();return}
+ directory.update(data,lastError?'error':'loading')
+ if(!data) {
+  if(lastError)byId('status').textContent=tr('โหลดภาพรวมไม่สำเร็จ ดูแหล่งทางการในรายการประเทศ','Regional evidence unavailable. Check the official sources for your country.')
+  return
+ }
+ const message=data.overview_status==='refresh_failed'
+   ? tr('อัปเดตไม่สำเร็จ · ','Refresh failed · ')
+   : data.overview_status ? tr('เก็บภาพรวมครั้งก่อน · ','Retained overview · ') : ''
+ byId('status').textContent=(lastError?tr('โหลดใหม่ไม่สำเร็จ · ','Refresh failed · '):message)
+   +tr('สร้างภาพรวม','Overview generated')+' '+clock(data.generated_at,'UTC')
+ if(hazeView)hazeView.update(data)
+ if(!map)return
+
  const bounds=data.fires?.bounds
  if(Array.isArray(bounds)&&bounds.length===4)fireBounds.setBounds([[bounds[0],bounds[1]],[bounds[2],bounds[3]]])
- if(hazeView)hazeView.update(data)
- else{paintField();windViewUI.update(data.regional_wind)}
+ if(!hazeView){paintField();windViewUI.update(data.regional_wind)}
  paintFlood()
  const now=Date.now(),obs=(data.observations??[]).map(r=>{
   const age=now-Date.parse(r.observed_at)
@@ -110,9 +194,10 @@ function paint(){
   obsMarkerSignature=obsSignature
   pm.clearLayers()
   for(const r of obs){
+   if(r.source_type==='government regional reading')continue
    const stale=r.status!=='current'
    const marker=L.circleMarker([r.lat,r.lng],{radius:r.country==='SG'?9:5,color:stale?'#636e75':'#086a8c',weight:2,fillOpacity:stale?.25:.7,bubblingMouseEvents:!hazeView})
-    .bindPopup(`<strong>${esc(r.name)} · ${esc(r.country)}</strong><br>${r.pm25} µg/m³ PM2.5<br>${esc(r.averaging_period)}<br>${esc(r.source)} · ${esc(r.source_type)}<br>${esc(clock(r.observed_at))}<br>${esc(stale?tr('ข้อมูลเก่า ไม่ใช่สภาพปัจจุบัน','Stale; not current conditions'):tr('ค่ารายงานล่าสุด ไม่ใช่การรับรองความแม่นยำ','Recent report; not a certification of accuracy'))}`)
+    .bindPopup(`<strong>${esc(r.name)} · ${esc(r.country)}</strong><br>${r.pm25} µg/m³ PM2.5<br>${esc(r.averaging_period)}<br>${esc(r.source)} · ${esc(r.source_type)}<br>${esc(clock(r.observed_at,regionCountry(r.country)?.zone??'UTC'))}<br>${esc(stale?tr('ข้อมูลเก่า ไม่ใช่สภาพปัจจุบัน','Stale; not current conditions'):tr('ค่ารายงานล่าสุด ไม่ใช่การรับรองความแม่นยำ','Recent report; not a certification of accuracy'))}`)
     .addTo(pm)
    if(hazeView)marker.on('click',()=>hazeView.station(r))
   }
@@ -130,30 +215,10 @@ function paint(){
     .on('click',()=>hazeView?hazeView.scenario(c.lat,c.lng,{th:'จุดตรวจไฟที่ผ่านมา',en:'Past fire detections'}):windViewUI.select(c.lat,c.lng)).addTo(fire)
   }
  }
- const current=obs.filter(r=>r.status==='current')
- byId('status').textContent=lastError?tr('โหลดใหม่ไม่สำเร็จ แสดงข้อมูลครั้งก่อนพร้อมเวลาเดิม','Refresh failed; showing previous evidence with its original times'):`${tr('ข้อมูล PM สดเชื่อมต่อ','Current PM feeds connected')}: ${new Set(current.map(r=>r.country)).size} / ${data.countries.length} ${tr('ประเทศ','countries')} · ${tr('สร้างภาพรวม','Overview generated')} ${clock(data.generated_at)}`
- if(!lastError&&data.overview_status)byId('status').textContent=(data.overview_status==='refresh_failed'?tr('อัปเดตไม่สำเร็จ แสดงภาพรวมครั้งก่อน · ','Refresh failed; last known overview · '):tr('ภาพรวมครั้งก่อน · ใช้ปุ่มอัปเดตเพื่อดูค่าล่าสุด · ','Last known overview · use Refresh for latest · '))+byId('status').textContent
- byId('coverage').innerHTML=['TH','SG'].map(code=>{const rows=obs.filter(r=>r.country===code),fresh=rows.filter(r=>r.status==='current');return `<div class="reading"><h3>${code==='TH'?tr('ประเทศไทย','Thailand'):tr('สิงคโปร์','Singapore')}</h3><strong>${fresh.length}</strong> ${tr('จุดรายงานสด','current reporting locations')} / ${rows.length}<p>${code==='SG'?tr('PM2.5 เฉลี่ย 1 ชั่วโมง / 5 ภูมิภาค ไม่ใช่ตำแหน่งเซ็นเซอร์','One-hour PM2.5 / five regions, not individual monitor locations'):tr('ค่าตรวจวัด Air4Thai ช่วงเฉลี่ยไม่ถูกเก็บในตารางปัจจุบัน','Air4Thai reported values; averaging window not retained in our normalized table')}</p>${code==='SG'&&!data.singapore.available?`<p class="stale">${tr('แหล่งสิงคโปร์ไม่พร้อม','Singapore feed unavailable')}</p>`:''}</div>`}).join('')+`<p>${tr('ตรวจแหล่งไฟ','Fire source checked')}: ${esc(clock(data.fires?.checked_at))} · ${data.fires?.available?Number.isFinite(data.fires.feeds_ok)?`${data.fires.feeds_current} / ${data.fires.feeds_expected} ${tr('ฟีดมีข้อมูลตรวจจับใหม่ · มีช่องว่างจากเมฆและรอบโคจร','feeds with recent acquisitions · cloud and overpass gaps remain')}`:tr('ข้อมูลเก่าเฉพาะแผ่นดินใหญ่ รอเชื่อมต่อส่วนทะเล','Legacy mainland archive; maritime coverage not yet collected'):tr('ไม่พร้อมหรือเก่า','Unavailable or stale')}</p><details><summary>${tr('ค่ารายภูมิภาคของสิงคโปร์','Singapore regional readings')}</summary>${obs.filter(r=>r.country==='SG').map(r=>`<p>${esc(r.name)}: <strong>${r.pm25} µg/m³</strong><br>${esc(clock(r.observed_at))} · ${esc(r.status)}</p>`).join('')||tr('ไม่มีข้อมูล','No readings')}</details>`
- byId('countries').innerHTML=data.countries.map(c=>{const rows=obs.filter(r=>r.country===c.code);return `<article><button data-country="${c.code}">${esc(lang==='th'?c.name_th:c.name_en)}</button><p class="status-label">${rows.length?`${rows.filter(r=>r.status==='current').length} ${tr('จุดสด','current')} / ${rows.length} ${tr('จุดรายงาน','reporting locations')}`:tr('ยังไม่เชื่อมต่อค่าตัวเลข','Numeric feed not connected')}</p><p>${esc(c.note_en)}</p><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.agency)} ↗</a></article>`}).join('')
- for(const b of document.querySelectorAll('[data-country]'))b.onclick=()=>{const c=data.countries.find(c=>c.code===b.dataset.country);map.setView([c.lat,c.lng],c.code==='SG'?10:c.code==='ID'?4:6);byId('regional-map').scrollIntoView({block:'center',behavior:'instant'})}
+ byId('coverage').textContent=tr('ดูสถานะและแหล่งรายงานในรายการประเทศ','See the country list for report availability and sources.')
  byId('resources').innerHTML=data.resources.map(r=>`<article><h3><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)} ↗</a></h3><p>${esc(r.role)}</p></article>`).join('')
 }
 if(hazeEnabled){
- hazeView=hazeModule.createRegionalHazeView({
-  map,field,windView:windViewUI,tr,getLang:()=>lang,
-  refreshOverview:()=>load(),
-  closeImagery:()=>{if(byId('imagery').value!=='none'){byId('imagery').value='none';setImagery()}},
- })
- const resizeMap=()=>map.invalidateSize({animate:false,debounceMoveend:true})
- if(typeof ResizeObserver==='function')new ResizeObserver(resizeMap).observe(byId('regional-map'))
- requestAnimationFrame(resizeMap)
- if(!byId('fires').checked)map.removeLayer(fire)
- byId('fires').onchange=()=>{
-  if(byId('fires').checked){fire.addTo(map);fireBounds.addTo(map)}
-  else{map.removeLayer(fire);map.removeLayer(fireBounds)}
-  windViewUI.draw()
- }
- if(!byId('fires').checked)map.removeLayer(fireBounds)
  const resume=()=>{
   if(document.hidden)return
   paint()
@@ -198,7 +263,7 @@ async function load(){if(loading)return;loading=true;byId('refresh').disabled=tr
   lastError=false
   paint()
  }
- catch{lastError=true;if(data)paint();else byId('status').textContent=tr('โหลดภาพรวมไม่สำเร็จ ลองอีกครั้งหรือเปิด ASMC / หน่วยงานต้นทาง','Regional evidence unavailable. Retry or open ASMC / official providers.');if(!data)byId('resources').innerHTML='<a href="https://asmc.asean.org/asmc-gis-portal/">ASMC haze information portal ↗</a>'}
+ catch{lastError=true;paint()}
  finally{loading=false;byId('refresh').disabled=false
   // Three coalesced follow-up reads at most. No permanent provider polling
   // loop; a failed rebuild remains labelled last-known with a manual action.
@@ -211,5 +276,9 @@ byId('refresh').onclick=()=>{
  refreshFollowups=0
  load()
 }
-translate();load()
+translate();load();void enableMap().catch(()=>{
+ document.body.classList.remove('region-map-pending')
+ document.body.classList.add('region-text')
+ byId('region-map-failed').hidden=false
+})
 setInterval(()=>{if(data&&!document.hidden)paint()},60000)

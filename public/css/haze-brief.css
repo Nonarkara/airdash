@@ -202,3 +202,4 @@
 @media (prefers-color-scheme: dark) {
   .haze-summary, .haze-timeline { --haze-cursor: var(--th-sage); }
 }
+.haze-without-screening .haze-plot-pm::after{display:none}

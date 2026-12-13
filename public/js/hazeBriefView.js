@@ -1,7 +1,8 @@
-import { escapeHtml as esc } from './fmt.js?v=2.4.147'
-import { concentrationColor } from './layers/pollution-field.js?v=2.4.147'
-import { windArrowSvg } from './wind.js?v=2.4.147'
-import { HAZE_SCREENING_PM } from './hazeBrief.js?v=2.4.147'
+import { escapeHtml as esc } from './fmt.js?v=2.4.148'
+import { concentrationColor } from './layers/pollution-field.js?v=2.4.148'
+import { windArrowSvg } from './wind.js?v=2.4.148'
+import { HAZE_SCREENING_PM } from './hazeBrief.js?v=2.4.148'
+import { zoneLabel } from './regional-places.js?v=2.4.148'
 
 const ICT = 'Asia/Bangkok'
 const formatters = new Map()
@@ -10,7 +11,7 @@ const number = (value,maximumFractionDigits=1) => Number.isFinite(value) ? value
 const pmNumber = value => number(value,Math.abs(value-HAZE_SCREENING_PM)<.1 ? 2 : 1)
 const iso = time => Number.isFinite(time) ? new Date(time).toISOString() : '—'
 
-function clock(time,lang,zone=ICT,format='complete') {
+export function clock(time,lang,zone=ICT,format='complete') {
   if (!Number.isFinite(time)) return '—'
   const key = [lang,zone,format].join('|')
   if (!formatters.has(key)) {
@@ -25,10 +26,6 @@ function clock(time,lang,zone=ICT,format='complete') {
 function interval(start,end,lang,zone=ICT) {
   const day = clock(start,lang,zone,'date'), endDay = clock(end,lang,zone,'date')
   return `${day} ${clock(start,lang,zone,'time')}–${endDay===day ? '' : endDay+' '}${clock(end,lang,zone,'time')}`
-}
-
-function zoneLabel(zone) {
-  return ({ [ICT]:'ICT (UTC+07:00)', 'Asia/Yangon':'MMT (UTC+06:30)', 'Asia/Singapore':'SGT (UTC+08:00)' })[zone] ?? zone
 }
 
 function placeLabel(place,lang) {
@@ -64,9 +61,8 @@ function windowLabel(hours,lang) {
 function reportMeta(report,lang,{ detail=false }={}) {
   const tr = local(lang)
   const name = reportName(report,lang)
-  const distance = Number.isFinite(report.distanceKm) ? report.sourceType==='reporting_area'
-    ? tr(`ห่างจากจุดป้ายภูมิภาค ${number(report.distanceKm)} กม.`,`${number(report.distanceKm)} km to regional label`)
-    : tr(`ห่าง ${number(report.distanceKm)} กม.`,`${number(report.distanceKm)} km away`) : null
+  const distance = Number.isFinite(report.distanceKm)
+    ? tr(`ห่าง ${number(report.distanceKm)} กม.`,`${number(report.distanceKm)} km away`) : null
   const scope = report.sourceType==='reporting_area' ? tr('ค่ารายภูมิภาคสิงคโปร์','Singapore regional reading')
     : report.sourceType==='province_context' ? tr('บริบทระดับจังหวัด','Province-wide context') : null
   return [name,reportSource(report.source,lang),scope,distance,
@@ -107,6 +103,7 @@ function episodeLine(brief,lang) {
   const peakInterval = interval(peak.startMs,peak.endMs,lang,zone)
   const highest = tr(`แบบจำลองสูงสุด ${pmNumber(peak.pm.value)} µg/m³ ช่วง ${peakInterval}`,
     `Model peak ${pmNumber(peak.pm.value)} µg/m³ during ${peakInterval}`)
+  if (!brief.screening) return highest+'.'
   const run = brief.elevatedRuns[0]
   if (!run) return highest+'.'
   const runWindow = interval(run.startMs,run.endMs,lang,zone)
@@ -142,6 +139,21 @@ function recheckText(brief,lang) {
   return tr(`ตรวจอีกครั้ง ${time} ก่อนปรับแผน`,`Recheck at ${time} before changing plans.`)
 }
 
+function weatherWindow(brief,lang) {
+  const tr=local(lang), zone=brief.selection.zone
+  const wind=brief.blocks.find(block=>block.wind)
+  const rain=brief.blocks.find(block=>block.rain)
+  const finalWind=brief.blocks.findLast(block=>block.wind)
+  const finalRain=brief.blocks.findLast(block=>block.rain)
+  const windLine=wind
+    ? `${tr('ตัวอย่างลมถัดไป','Next wind sample')} · ${windText(wind.wind,lang,zone)} · ${tr('ตัวอย่างสุดท้าย','Last sample')} ${clock(finalWind.startMs,lang,zone)}`
+    : tr('ยังไม่มีตัวอย่างลมสำหรับช่วงถัดไป','No supported wind sample for the next intervals.')
+  const rainLine=rain
+    ? `${tr('ช่วงฝนคาดการณ์ที่มีข้อมูลถัดไป','Next supported rain interval')} · ${interval(rain.startMs,rain.endMs,lang,zone)} · ${rainText(rain.rain,lang)} · ${tr('สิ้นสุดข้อมูล','Last supported through')} ${clock(finalRain.endMs,lang,zone)}`
+    : tr('ฝนคาดการณ์ไม่พร้อมสำหรับจุดนี้','Forecast rainfall is unavailable for this place.')
+  return `<div class="haze-weather-window"><p>${esc(windLine)}</p><p>${esc(rainLine)}</p></div>`
+}
+
 export function renderHazeSummary(brief,{ lang='en' }={}) {
   const tr = local(lang), { current,selection } = brief
   const report = current.reported, zone = selection.zone
@@ -153,21 +165,26 @@ export function renderHazeSummary(brief,{ lang='en' }={}) {
     `Last report at ${reportName(report,lang)} ${pmNumber(report.value)} µg/m³ · ${clock(report.observedMs,lang,zone)}`) : null
   const currentModel = !recent && current.model ? `${pmBasis(current.model,lang)} ${pmNumber(current.model.value)} µg/m³ · ${clock(current.model.timeMs,lang,zone)}` : null
   return `<section class="haze-summary" aria-label="${tr('แนวโน้มฝุ่นของพื้นที่','Place haze outlook')}">
-    <h2 class="haze-place">${esc(placeLabel(selection,lang))} <small title="${esc(zoneLabel(zone))}">${esc(zoneLabel(zone).split(' (')[0])}</small></h2>
+    <h2 class="haze-place">${esc(placeLabel(selection,lang))} <small>${esc(zoneLabel(zone,brief.asOfMs))}</small></h2>
     ${recent ? `<p class="haze-current"><strong>${pmNumber(report.value)}</strong> <span>µg/m³ PM2.5</span></p><p class="haze-current-meta" title="${esc(windowLabel(report.averagingHours,lang))}">${esc(shortReport)}</p>`
     : `<p class="haze-current haze-no-report">${tr('ไม่มีรายงานปัจจุบันในพื้นที่','No current local report')}</p>${lastReport ? `<p class="haze-current-meta">${esc(lastReport)}</p>` : ''}${currentModel ? `<p class="haze-current-meta">${esc(currentModel)}</p>` : ''}`}
-    ${renderHazeOutlook(brief,{lang})}
+    ${selection.regional && selection.dataset==='off'
+      ? `<p class="haze-change">${selection.datasetManual ? tr('ปิดการแสดงแบบจำลอง PM2.5','PM2.5 model display is off.')
+        : tr('ไม่มีพยากรณ์ PM2.5 สำหรับจุดนี้','No PM2.5 forecast is available for this place.')}</p>`
+      : renderHazeOutlook(brief,{lang})}
+    ${selection.regional ? weatherWindow(brief,lang) : ''}
   </section>`
 }
 
 export function renderHazeOutlook(brief,{lang='en',includeAction=true}={}) {
-  const tr = local(lang), change = changeLine(brief,lang)
+  const tr = local(lang), change = brief.screening ? changeLine(brief,lang) : ''
   const measuredAction = tr('ลดการรับฝุ่นตอนนี้','Reduce exposure now')
   const disagreement = tr('ค่ารายงานถึงหรือสูงกว่าเส้นคัดกรอง ขณะที่แบบจำลองต่ำกว่า ให้ตรวจรายงานอีกครั้ง',
     'The report meets or exceeds the screening line while the model is below it. Recheck reports.')
   return `<div class="haze-outlook">
     <p class="haze-change">${esc(episodeLine(brief,lang))}${change ? ` ${esc(change)}` : ''}</p>
-    <p class="haze-recheck">${includeAction && brief.current.action ? `<strong>${measuredAction}</strong> · ` : ''}${esc(recheckText(brief,lang))}</p>
+    ${brief.selection.regional && !brief.current.reported && !brief.peak ? '' :
+      `<p class="haze-recheck">${includeAction && brief.current.action ? `<strong>${measuredAction}</strong> · ` : ''}${esc(recheckText(brief,lang))}</p>`}
     ${brief.current.disagreement ? `<p class="haze-disagreement">${disagreement}</p>` : ''}
   </div>`
 }
@@ -218,11 +235,18 @@ function renderComparison(comparison,lang) {
   const tr = local(lang), { startMs,endMs,home,away,sharedSupport } = comparison
   const rows = [home,away].map((side,index) => {
     const id = index ? 'away' : 'home'
-    return `<div><dt><span class="haze-pair-letter">${index ? 'B' : 'A'}</span> ${esc(placeLabel(side,lang))}</dt><dd>${side.pm ? `<strong>${pmNumber(side.pm.value)} µg/m³</strong>` : esc(missing(comparison.missing[id],lang))} <span>${esc(interval(startMs,endMs,lang,side.zone))} · ${esc(zoneLabel(side.zone))}</span></dd></div>`
+    const report=side.report?.status==='current' ? side.report : null
+    const value=comparison.border ? (side.pm ? `<strong>${pmNumber(side.pm.value)} µg/m³</strong>`
+      : esc(missing(comparison.missing[id],lang))) : report
+      ? `<strong>${pmNumber(report.value)} µg/m³</strong><span>${esc(reportMeta(report,lang,{detail:true}))}</span>`
+      : tr('ไม่มีรายงานปัจจุบันในพื้นที่','No current local report')
+    return `<div><dt><span class="haze-pair-letter">${index ? 'B' : 'A'}</span> ${esc(placeLabel(side,lang))}</dt><dd>${value}
+      <span>${esc(interval(startMs,endMs,lang,side.zone))} · ${esc(zoneLabel(side.zone,startMs))}</span></dd></div>`
   }).join('')
   return `<section class="haze-comparison">
-    <h3>${tr('เปรียบเทียบแบบจำลองชายแดน','Compare border model estimates')}</h3>
-    <p>${esc(interval(startMs,endMs,lang))} ICT · ${tr('ช่วงเวลาเดียวกัน · ค่าดิบ ใช้มาตราเดียวกัน · จุดตัวอย่างห่าง 1°','Common interval · raw PM on the same scale · 1° sample spacing')}</p>
+    <h3>${comparison.border ? tr('เปรียบเทียบแบบจำลองชายแดน','Compare border model estimates') : tr('หลักฐานของสองสถานที่','Evidence for two places')}</h3>
+    <p>${comparison.border ? tr('ช่วงเวลาเดียวกัน · ค่าดิบ ใช้มาตราเดียวกัน · จุดตัวอย่างห่าง 1°','Common interval · raw PM on the same scale · 1° sample spacing')
+      : tr('เวลาเดียวกันแสดงตามนาฬิกาท้องถิ่น ค่ารายงานมีช่วงวัดของตนเอง','The selected interval uses both local clocks. Reports retain their own observation times and averaging periods.')}</p>
     <dl>${rows}</dl>
     ${sharedSupport ? `<p><strong>${tr('ใช้กลุ่มจุดตัวอย่างแบบจำลองชุดเดียวกัน','Both use the same model support')}</strong>. ${tr('รายละเอียดไม่พอจะจัดอันดับสองจุด','The grid cannot rank the two places.')}</p>` : ''}
   </section>`
@@ -236,7 +260,7 @@ function graphBar(value,max,className,style='') {
 }
 
 function renderStrip(brief,lang,time) {
-  const tr = local(lang)
+  const tr = local(lang), zone=brief.selection.zone
   const report = brief.current.reported?.status==='current' ? brief.current.reported : null
   const now = { ...brief.now,pm:report }
   const bars = [now,...brief.blocks]
@@ -244,44 +268,44 @@ function renderStrip(brief,lang,time) {
   const maxRain = Math.max(1,...brief.blocks.map(b => b.rain?.amountMm ?? 0))
   const threshold = HAZE_SCREENING_PM/maxPm*100
   const columns = bars.map((block,index) => {
-    const date = index===0 ? '' : clock(block.startMs,lang,ICT,'date')
+    const date = index===0 ? '' : clock(block.startMs,lang,zone,'date')
     const prev = bars[index-1]
-    const newDay = index>0 && (prev.startMs==null || clock(prev.startMs,lang,ICT,'date')!==date)
-    const range = index===0 ? tr('ตอนนี้','Now') : interval(block.startMs,block.endMs,lang)
+    const newDay = index>0 && (prev.startMs==null || clock(prev.startMs,lang,zone,'date')!==date)
+    const range = index===0 ? tr('ตอนนี้','Now') : interval(block.startMs,block.endMs,lang,zone)
     const pmValue = block.pm?.value
     const pmColor = concentrationColor(pmValue)
     const active = block.startMs===time
     const description = [range,index===0 ? tr('ค่ารายงาน','Reported') : tr('ค่าแบบจำลอง','Model'),
-      `PM2.5 ${pmNumber(pmValue)} µg/m³`,windText(block.wind,lang),index ? rainText(block.rain,lang) : ''].filter(Boolean).join(' · ')
+      `PM2.5 ${pmNumber(pmValue)} µg/m³`,windText(block.wind,lang,zone),index ? rainText(block.rain,lang) : ''].filter(Boolean).join(' · ')
     return `<button type="button" class="haze-column${newDay ? ' haze-day-start' : ''}" data-haze-time="${block.startMs ?? 'now'}" aria-pressed="${active}" aria-label="${esc(description)}">
-      <span class="haze-tick"><span>${newDay ? esc(date) : '&nbsp;'}</span>${index ? esc(clock(block.startMs,lang,ICT,'time')) : range}</span>
+      <span class="haze-tick"><span>${newDay ? esc(date) : '&nbsp;'}</span>${index ? esc(clock(block.startMs,lang,zone,'time')) : range}</span>
       <span class="haze-plot haze-plot-pm">${graphBar(pmValue,maxPm,index ? 'haze-pm-bar' : 'haze-report-bar',pmColor ? `--haze-pm-fill:rgb(${pmColor.join(' ')});` : '')}</span>
       <span class="haze-plot haze-plot-wind">${block.wind ? `${block.wind.calm ? '·' : windArrowSvg(block.wind.towards,{size:15})}<span>${number(block.wind.speed,0)}</span>` : '<span class="haze-gap">—</span>'}</span>
       <span class="haze-plot haze-plot-rain">${graphBar(block.rain?.amountMm,maxRain,'haze-rain-bar')}</span>
     </button>`
   }).join('')
-  return `<div class="haze-chart" style="--haze-screening-height:${threshold}%;" aria-label="${tr('แผนภูมิ 3 ชั่วโมง','Three-hour timeline')}">
+  return `<div class="haze-chart${brief.screening?'':' haze-without-screening'}" style="--haze-screening-height:${threshold}%;" aria-label="${tr('แผนภูมิ 3 ชั่วโมง','Three-hour timeline')}">
     <div class="haze-axis" aria-hidden="true">
-      <span>ICT</span><span>PM2.5<br>µg/m³</span><span>${tr('ลม','Wind')}<br>km/h</span><span>${tr('ฝน','Rain')}<br>mm</span>
+      <span>${esc(zoneLabel(zone,brief.asOfMs,false))}</span><span>PM2.5<br>µg/m³</span><span>${tr('ลม','Wind')}<br>km/h</span><span>${tr('ฝน','Rain')}<br>mm</span>
     </div>
     <div class="haze-columns">${columns}</div>
   </div>`
 }
 
-function renderTable(brief,lang) {
-  const tr = local(lang)
+function renderTable(brief,lang,open) {
+  const tr = local(lang), zone=brief.selection.zone
   const now = brief.current.reported?.status==='current' ? brief.current.reported : null
-  const rows = brief.blocks.map(block => `<tr><th scope="row">${esc(interval(block.startMs,block.endMs,lang))}</th>
-    <td>${block.pm ? `${pmNumber(block.pm.value)} µg/m³${block.elevated ? ` · ${tr('สูง','Elevated')}` : ''}` : esc(missing(block.missing.pm,lang))}</td>
-    <td>${esc(block.wind ? windText(block.wind,lang) : missing(block.missing.wind,lang))}</td>
+  const rows = brief.blocks.map(block => `<tr><th scope="row">${esc(interval(block.startMs,block.endMs,lang,zone))}</th>
+    <td>${block.pm ? `${pmNumber(block.pm.value)} µg/m³${brief.screening && block.elevated ? ` · ${tr('สูง','Elevated')}` : ''}` : esc(missing(block.missing.pm,lang))}</td>
+    <td>${esc(block.wind ? windText(block.wind,lang,zone) : missing(block.missing.wind,lang))}</td>
     <td>${esc(block.rain ? rainText(block.rain,lang) : missing(block.missing.rain,lang))}</td>
   </tr>`).join('')
-  return `<details class="haze-detail" data-haze-detail="table">
+  return `<details class="haze-detail" data-haze-detail="table"${open?' open':''}>
     <summary>${tr('ตารางเวลาแบบข้อความ','Timeline as a text table')}</summary>
     <div class="haze-table-scroll"><table>
-      <caption>${tr('เวลาไทย (ICT) · แบบจำลอง PM2.5 เฉลี่ย 3 ชั่วโมง','ICT · Three-hour mean model PM2.5')}</caption>
+      <caption>${esc(zoneLabel(zone,brief.asOfMs))} · ${tr('แบบจำลอง PM2.5 เฉลี่ย 3 ชั่วโมง','Three-hour mean model PM2.5')}</caption>
       <thead><tr><th scope="col">${tr('เวลา','Time')}</th><th scope="col">PM2.5</th><th scope="col">${tr('ลม ณ ต้นช่วง','Wind at start')}</th><th scope="col">${tr('ฝนคาดการณ์','Forecast rain')}</th></tr></thead>
-      <tbody><tr><th scope="row">${tr('ตอนนี้','Now')}</th><td>${now ? `${pmNumber(now.value)} µg/m³ · ${esc(reportMeta(now,lang))}` : tr('ไม่มีรายงานปัจจุบันในพื้นที่','No current local report')}</td><td>${esc(windText(brief.now.wind,lang))}</td><td>—</td></tr>${rows}</tbody>
+      <tbody><tr><th scope="row">${tr('ตอนนี้','Now')}</th><td>${now ? `${pmNumber(now.value)} µg/m³ · ${esc(reportMeta(now,lang))}` : tr('ไม่มีรายงานปัจจุบันในพื้นที่','No current local report')}</td><td>${esc(windText(brief.now.wind,lang,zone))}</td><td>—</td></tr>${rows}</tbody>
     </table></div>
   </details>`
 }
@@ -438,8 +462,9 @@ function renderWhy(brief,selected,lang,gaugeStatus,whyOpen) {
       ${pmModel ? receiptLine(tr('แบบจำลอง PM2.5','PM2.5 model'),evidence.pm,lang) : ''}
       ${pmModel ? `<p>${pmExplanation}${pilotBounds ? ` ${tr('ขอบเขตทดลอง','Pilot bounds')} ${pilotBounds}.` : ''}</p>` : ''}
       ${pmModel ? `<p><a href="https://ads.atmosphere.copernicus.eu/datasets/cams-global-atmospheric-composition-forecasts">Copernicus CAMS Global</a> ${tr('ผ่าน','via')} <a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo</a> · <a href="https://open-meteo.com/en/license">CC BY 4.0</a></p>` : ''}
-      <p>${tr('แต่ละช่วงใช้ค่าเฉลี่ยรายชั่วโมงครบสามค่า เกณฑ์ 37.5 µg/m³ ใช้คัดกรองเพื่อเตรียมตัว ค่า AQI และมาตรฐานเฉลี่ย 24 ชั่วโมงต้องใช้ข้อมูลตามเกณฑ์ของตน',
-        'Each block uses three hourly values. The 37.5 µg/m³ line is a preparation reference. Official AQI and 24-hour standards use their own averaging rules.')}</p>
+      <p>${brief.screening ? tr('แต่ละช่วงใช้ค่าเฉลี่ยรายชั่วโมงครบสามค่า เกณฑ์ 37.5 µg/m³ ใช้คัดกรองเพื่อเตรียมตัว ค่า AQI และมาตรฐานเฉลี่ย 24 ชั่วโมงต้องใช้ข้อมูลตามเกณฑ์ของตน',
+        'Each block uses three hourly values. The 37.5 µg/m³ line is a Thai preparation reference. Official AQI and 24-hour standards use their own averaging rules.')
+        : tr('ตรวจช่วงเวลาเฉลี่ย หน่วย และคำแนะนำจากหน่วยงานท้องถิ่น','Check the averaging period, units and guidance from the local authority.')}</p>
       ${pmModel ? brief.blocks.map(block => modelEvidence(block,lang)).join('') : ''}
       ${receiptLine(tr('ลมและฝนระดับภูมิภาค','Regional wind and rain'),evidence.wind,lang)}
       <p>${tr('ตัวอย่างอากาศห่าง 6° แสดงภาพรวม เส้นทางลมแสดงการเคลื่อนที่ของอากาศ จุดตรวจไฟเป็นข้อมูลในอดีต ระบุการมาถึงของควันหรือสัดส่วนมลพิษของแต่ละประเทศไม่ได้',
@@ -460,35 +485,35 @@ export function renderHazePin(brief,{ lang='en' }={}) {
   return `${pmBasis(selected.pm,lang)} ${pmNumber(selected.pm.value)} µg/m³${time}`
 }
 
-export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selected.startMs, gaugeStatus, whyOpen }={}) {
-  const tr = local(lang), time = selectedTime ?? null
+export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selected.startMs, gaugeStatus, whyOpen, textMode }={}) {
+  const tr = local(lang), time = selectedTime ?? null, zone=brief.selection.zone
   const selected = brief.blocks.find(block => block.startMs===time) ?? brief.selected
   const index = brief.blocks.findIndex(block => block.startMs===selected.startMs)
-  const currentTime = selected.startMs == null ? tr('ตอนนี้','Now') : interval(selected.startMs,selected.endMs,lang)
+  const currentTime = selected.startMs == null ? tr('ตอนนี้','Now') : interval(selected.startMs,selected.endMs,lang,zone)
   const status = brief.lastSupported
-    ? tr(`มีข้อมูล PM ${brief.coverage.supported}/${brief.coverage.expected} ช่วง · สิ้นสุด ${clock(brief.lastSupported.endMs,lang)} ICT`,
-      `${brief.coverage.supported}/${brief.coverage.expected} PM blocks · last supported through ${clock(brief.lastSupported.endMs,lang)} ICT`)
-    : missing(brief.reasons.pm,lang)
+    ? tr(`มีข้อมูล PM ${brief.coverage.supported}/${brief.coverage.expected} ช่วง · สิ้นสุด ${clock(brief.lastSupported.endMs,lang,zone)}`,
+      `${brief.coverage.supported}/${brief.coverage.expected} PM blocks · last supported through ${clock(brief.lastSupported.endMs,lang,zone)}`)
+    : brief.selection.regional && brief.selection.dataset==='off' ? tr('ไม่มีพยากรณ์ PM2.5','PM2.5 forecast unavailable') : missing(brief.reasons.pm,lang)
   const note = rainNote(brief,lang)
   return `<section class="haze-timeline" aria-label="${tr('ช่วงเวลาแบบจำลอง 3 ชั่วโมง','Three-hour model timeline')}">
     ${renderComparison(brief.comparison,lang)}
     <div class="haze-time-nav">
       <button type="button" data-haze-step="prev" aria-label="${tr('ช่วงก่อนหน้า','Previous interval')}"${index<0 ? ' disabled' : ''}>‹</button>
-      <output>${esc(currentTime)} <small>ICT</small></output>
+      <output>${esc(currentTime)} <small>${esc(zoneLabel(zone,brief.asOfMs,false))}</small></output>
       <button type="button" data-haze-step="next" aria-label="${tr('ช่วงถัดไป','Next interval')}"${index===brief.blocks.length-1 ? ' disabled' : ''}>›</button>
     </div>
-    ${renderStrip(brief,lang,selected.startMs)}
+    ${textMode?'':renderStrip(brief,lang,selected.startMs)}
     <div class="haze-timeline-key">
-      <span>${tr('เส้นคัดกรอง PM2.5 37.5','PM2.5 screening line 37.5')}</span>
+      ${brief.screening?`<span>${tr('เส้นคัดกรอง PM2.5 37.5','PM2.5 screening line 37.5')}</span>`:''}
       <span>${tr('— ข้อมูลขาด · 0 ค่าศูนย์','— missing · 0 zero')}</span>
       ${index>=0 ? `<button type="button" data-haze-time="now">${tr('กลับไปตอนนี้','Return to Now')}</button>` : ''}
     </div>
     <p class="haze-coverage">${esc(status)}</p>
-    <p class="haze-sample"><strong>${esc(renderHazePin(brief,{lang}))}</strong>
-      <span>${esc(windText(selected.wind,lang))}${selected.rain ? ' · '+esc(rainText(selected.rain,lang)) : ''}</span></p>
+    <p class="haze-sample">${selected.pm?`<strong>${esc(renderHazePin(brief,{lang}))}</strong>`:''}
+      <span>${esc(windText(selected.wind,lang,zone))}${selected.rain ? ' · '+esc(rainText(selected.rain,lang)) : ''}</span></p>
     ${note ? `<p class="haze-rain-note">${esc(note)}</p>` : ''}
     ${dailyFallback(brief,selected,lang)}
-    ${renderTable(brief,lang)}${renderWhy(brief,selected,lang,gaugeStatus,whyOpen)}
+    ${renderTable(brief,lang,textMode)}${renderWhy(brief,selected,lang,gaugeStatus,whyOpen)}
   </section>`
 }
 
