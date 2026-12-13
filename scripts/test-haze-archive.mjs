@@ -71,12 +71,29 @@ try {
   assert.equal((await archive.stats()).count, 0)
   await archive.close()
   archive = createHazeArchive({ path: join(dir, 'capped.db'), ...options, maxBytes: 256 * 1024 })
-  archive.offer('border', { receipt: { ...receipt, points: receipt.points.map(row => ({ ...row, invalid: 'x' })) } })
-  archive.offer('border', { receipt: { ...receipt, fetched_at: 'bad' } })
+  const overCapacity = {
+    fetched_at: new Date(now).toISOString(),
+    frames: Array.from({ length: 72 }, (_, index) => ({ index, time: new Date(now + index * HOUR).toISOString() })),
+    byCode: Object.fromEntries(Array.from({ length: 77 }, (_, i) => [String(i), {
+      precipitation_mm: Array.from({ length: 72 }, (_, j) => 10 * Math.sin(i * 23 + j ** 2) + 11),
+      precipitation_probability: Array.from({ length: 72 }, (_, j) => 50 * Math.cos(i * 29 + j ** 2) + 50),
+      wind_speed_10m: Array.from({ length: 72 }, (_, j) => 20 * Math.sin(i * 47 + j ** 2) + 21),
+      wind_direction_10m: Array.from({ length: 72 }, (_, j) => 100 * Math.cos(i * 49 + j ** 2) + 101),
+    }])),
+  }
+  assert.ok(archive.offer('weather', { receipt: overCapacity }))
+  assert.ok(archive.offer('border', { receipt: { ...receipt, fetched_at: 'bad' } }))
   const projected = gzipSync(JSON.stringify(Array.from({ length: 72 }, (_, i) => 103 * Math.sin(i ** 2) + 104))).length
   assert.ok(projected > 500)
-  assert.ok((await archive.stats()).rejected >= 1)
-  console.log('PASS disposable capture, revision deduplication, retained zero rain, matching gates, private restore and bounded prune')
+  assert.deepEqual({ rejected: (await archive.stats()).rejected, stored: (await archive.stats()).count }, { rejected: 2, stored: 0 })
+  assert.ok((await archive.stats()).bytes < 256 * 1024)
+  for (let i = 0; i < 40; i++) {
+    archive.offer('air4thai', { key: 'a', observed: new Date(now).toISOString(), fetched: new Date(now).toISOString(), value: 10 })
+  }
+  const capped = await archive.stats()
+  assert.equal(capped.dropped, 8)
+  assert.equal(capped.count, 1, 'capacity rejection leaves the writer available for a small capture')
+  console.log('PASS disposable capture, revision deduplication, retained zero rain, matching gates, private restore, prune and capacity limits')
 } finally {
   await archive?.close()
   await rm(dir, { recursive: true, force: true })
