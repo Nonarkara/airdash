@@ -1,13 +1,13 @@
-import { createRegionalWindView } from './regional-wind-view.js?v=2.4.146'
-import { fireView, fireOpacity } from './regional-fire-view.js?v=2.4.146'
-import { createPollutionField } from './layers/pollution-field.js?v=2.4.146'
-import { escapeHtml as esc } from './fmt.js?v=2.4.146'
-import { readPreference, writePreference } from './preferences.js?v=2.4.146'
+import { createRegionalWindView } from './regional-wind-view.js?v=2.4.147'
+import { fireView, fireOpacity } from './regional-fire-view.js?v=2.4.147'
+import { createPollutionField } from './layers/pollution-field.js?v=2.4.147'
+import { escapeHtml as esc } from './fmt.js?v=2.4.147'
+import { readPreference, writePreference } from './preferences.js?v=2.4.147'
 let lang=readPreference('ad_lang')==='th'?'th':'en'
 const tr=(th,en)=>lang==='th'?th:en
 const whole=[[-11,92],[28,142]]
 const hazeRequested=new URLSearchParams(location.search).get('haze')!=='0'
-const hazeModule=hazeRequested?await import('./regional-haze-view.js?v=2.4.146').catch(()=>null):null
+const hazeModule=hazeRequested?await import('./regional-haze-view.js?v=2.4.147').catch(()=>null):null
 const hazeEnabled=Boolean(hazeModule)
 let hazeView,obsMarkerSignature,fireMarkerSignature
 const map=L.map('regional-map',{minZoom:3,maxZoom:12,preferCanvas:true,fadeAnimation:false,zoomAnimation:false,markerZoomAnimation:false}).fitBounds(whole)
@@ -141,6 +141,7 @@ function paint(){
 if(hazeEnabled){
  hazeView=hazeModule.createRegionalHazeView({
   map,field,windView:windViewUI,tr,getLang:()=>lang,
+  refreshOverview:()=>load(),
   closeImagery:()=>{if(byId('imagery').value!=='none'){byId('imagery').value='none';setImagery()}},
  })
  const resizeMap=()=>map.invalidateSize({animate:false,debounceMoveend:true})
@@ -186,7 +187,8 @@ function paintFlood(){
 }
 async function load(){if(loading)return;loading=true;byId('refresh').disabled=true
  try{
-  const res=await fetch('/api/region',{signal:AbortSignal.timeout(30000),cache:'no-store'})
+  const url=hazeEnabled?'/api/region?view=haze-v1':'/api/region'
+  const res=await fetch(url,{signal:AbortSignal.timeout(30000),cache:'no-store'})
   if(!res.ok)throw Error('Region overview unavailable')
   const next=await res.json()
   if(!Array.isArray(next?.observations)||!Array.isArray(next.countries)||!Array.isArray(next.resources)||!Number.isFinite(Date.parse(next.generated_at))){

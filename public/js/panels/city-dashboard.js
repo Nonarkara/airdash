@@ -1,5 +1,5 @@
-import { forecastValue } from '../forecastDate.js?v=2.4.146'
-import { currentPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
+import { forecastValue } from '../forecastDate.js?v=2.4.147'
+import { currentPmReading, displayStationPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.147'
 // City Dashboard panel — the morphed experience when a focus area is selected.
 // When the user picks a city (or arrives via ?city=X), this panel fetches the
 // full city profile from /api/focus/:id and renders it as a dedicated
@@ -10,12 +10,12 @@ import { currentPmReading, displayStationPmReading, pmReadingLabel } from '../pm
 // The panel is injected into the left rail (#rail-left) below the place card,
 // and auto-refreshes every 5 minutes. It degrades gracefully — if the city
 // detail fetch fails, it shows the blurb from the manifest and nothing else.
-import { store, on, emit } from '../state.js?v=2.4.146'
-import { tr } from '../i18n.js?v=2.4.146'
-import { getJson } from '../cache.js?v=2.4.146'
-import { fmtNum } from '../fmt.js?v=2.4.146'
-import { riskCi } from '../confidence.js?v=2.4.146'
-import { focusById } from './focus.js?v=2.4.146'
+import { store, on, emit } from '../state.js?v=2.4.147'
+import { tr } from '../i18n.js?v=2.4.147'
+import { getJson } from '../cache.js?v=2.4.147'
+import { fmtNum } from '../fmt.js?v=2.4.147'
+import { riskCi } from '../confidence.js?v=2.4.147'
+import { focusById } from './focus.js?v=2.4.147'
 
 const REFRESH_MS = 5 * 60_000
 const FETCH_TTL = 60_000 // city detail cache — 1 min (data moves on ingest cadence)

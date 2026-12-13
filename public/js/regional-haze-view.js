@@ -1,6 +1,7 @@
-import { buildHazeBrief, createHazePmSampler } from './hazeBrief.js?v=2.4.146'
-import { renderHazeSummary, renderHazeTimeline } from './hazeBriefView.js?v=2.4.146'
-import { escapeHtml as esc } from './fmt.js?v=2.4.146'
+import { buildHazeBrief, createHazePmSampler } from './hazeBrief.js?v=2.4.147'
+import { renderHazeSummary, renderHazeTimeline } from './hazeBriefView.js?v=2.4.147'
+import { escapeHtml as esc } from './fmt.js?v=2.4.147'
+import { createGaugeDetailLoader } from './regional-gauge-detail.js?v=2.4.147'
 
 const presets = {
   'mae-sai': { lat: 20.438, lng: 99.880, country: 'TH', zone: 'Asia/Bangkok', label: { en: 'Mae Sai', th: 'แม่สาย' }, monitorId: 'TH:73t' },
@@ -68,7 +69,7 @@ function revealTime(timeline) {
   if (columnRect.left < left) chart.scrollLeft -= left - columnRect.left
 }
 
-export function createRegionalHazeView({ map, field, windView, tr, getLang, closeImagery }) {
+export function createRegionalHazeView({ map, field, windView, tr, getLang, closeImagery, refreshOverview }) {
   const el = id => document.getElementById(id)
   const options = new URLSearchParams(location.search)
   const initialProvince = /^\d{2}$/.test(options.get('province') ?? '') ? options.get('province') : null
@@ -89,6 +90,13 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   let homeRevision = 0, validTime = null, resetNotice = false, pendingTime = null
   let fieldState = {}, stationOptions, provinceOptions, fallbackOutline
   let dataset = 'thailand', imagery = false, frameRequest = 0
+  const gauges = createGaugeDetailLoader({ onChange: render, onRotation: refreshOverview })
+  function loadOpenGaugeEvidence() {
+    if ((!mapFocus.matches || dialog.open) && timeline.querySelector('[data-haze-detail="why"][open]')) void gauges.open()
+  }
+  timeline.addEventListener('toggle', event => {
+    if (event.target.dataset?.hazeDetail === 'why' && event.target.open) loadOpenGaugeEvidence()
+  }, true)
 
   document.body.classList.add('haze-map')
   const area = el('haze-pin-area'), watch = el('watch-area')
@@ -258,6 +266,7 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
       el('haze-dialog-content').append(timelineContent)
       dialog.showModal()
       revealTime(timeline)
+      loadOpenGaugeEvidence()
     } else {
       el('haze-timeline-title').focus()
     }
@@ -290,6 +299,11 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   }
 
   timeline.onclick = event => {
+    if (event.target.closest('[data-gauge-retry]')) {
+      timeline.querySelector('[data-haze-detail="why"] > summary')?.focus({ preventScroll: true })
+      void gauges.open(true)
+      return
+    }
     const time = event.target.closest('[data-haze-time]')?.dataset.hazeTime
     const step = event.target.closest('[data-haze-step]')?.dataset.hazeStep
     if (time !== undefined) {
@@ -399,6 +413,7 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
       overview: overview ?? {}, wind: overview?.regional_wind, provincesGeojson,
       stationHistory: overview?.station_history?.byStation?.[home.monitorId],
       provinceWeather: overview?.province_weather,
+      rainGauges: gauges.receipt(),
     }
     const scenarioOrigin = comparison && { ...comparison, zone: comparison.manualZone ?? comparison.zone }
     const selection = {
@@ -422,7 +437,7 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
     el('haze-time-value').textContent = timeLabel
     el('haze-time-status').textContent = resetNotice ? tr('ช่วงเวลาที่เคยเลือกผ่านไปแล้ว เปลี่ยนเป็นช่วงถัดไปที่มีข้อมูล', 'The previous time has passed. The map moved to the next available time.') : ''
     syncControls()
-    const view = { lang, selectedTime: validTime }
+    const view = { lang, selectedTime: validTime, gaugeStatus: gauges.status() }
     preserveDetails(el('haze-place-summary'), renderHazeSummary(brief, view))
     preserveDetails(timeline, renderHazeTimeline(brief, view))
     if (revealSelection) {
@@ -445,7 +460,12 @@ export function createRegionalHazeView({ map, field, windView, tr, getLang, clos
   }
 
   return {
-    update(value) { overview = value; render() },
+    update(value) {
+      overview = value
+      gauges.update(value?.rain_gauges)
+      render()
+      loadOpenGaugeEvidence()
+    },
     setImagery(value) { imagery = value; render() },
     currentDataset() { return dataset },
     basemapUnavailable() { el('haze-basemap-status').hidden = false; drawFallbackOutline() },

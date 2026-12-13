@@ -1,7 +1,7 @@
-import { escapeHtml as esc } from './fmt.js?v=2.4.146'
-import { concentrationColor } from './layers/pollution-field.js?v=2.4.146'
-import { windArrowSvg } from './wind.js?v=2.4.146'
-import { HAZE_SCREENING_PM } from './hazeBrief.js?v=2.4.146'
+import { escapeHtml as esc } from './fmt.js?v=2.4.147'
+import { concentrationColor } from './layers/pollution-field.js?v=2.4.147'
+import { windArrowSvg } from './wind.js?v=2.4.147'
+import { HAZE_SCREENING_PM } from './hazeBrief.js?v=2.4.147'
 
 const ICT = 'Asia/Bangkok'
 const formatters = new Map()
@@ -405,7 +405,20 @@ function currentEvidence(brief,lang) {
     ${estimate}${reportInterpolation}${model}${historyEvidence(current.history,lang)}`
 }
 
-function renderWhy(brief,selected,lang) {
+function gaugeStatusNote(status, gauge, lang) {
+  const tr = local(lang)
+  if (status === 'error' || status === 'rotated') {
+    return `<p role="status">${tr('ยังโหลดข้อมูลสถานีวัดฝนไม่ได้', 'Rain gauge details are unavailable.')}</p>
+      <button type="button" data-gauge-retry>${tr('ลองโหลดข้อมูลสถานีวัดฝนอีกครั้ง', 'Retry rain gauges')}</button>`
+  }
+  if (status === 'loading' || status === 'deferred') {
+    return `<p role="status">${tr('กำลังโหลดข้อมูลสถานีวัดฝน', 'Loading rain gauge details…')}</p>`
+  }
+  return status === 'ready' && !gauge
+    ? `<p>${tr('ไม่มีรายงานฝนล่าสุดในระยะ 30 กม.', 'No current gauge report within 30 km.')}</p>` : ''
+}
+
+function renderWhy(brief,selected,lang,gaugeStatus) {
   const tr = local(lang), { evidence } = brief
   const recent = evidence.retained ? tr(' · ข้อมูลภาพรวมที่เก็บไว้',' · Retained overview') : ''
   const pmExplanation = brief.selection.dataset==='border'
@@ -422,6 +435,7 @@ function renderWhy(brief,selected,lang) {
       ${currentEvidence(brief,lang)}
       ${pmModel ? receiptLine(tr('แบบจำลอง PM2.5','PM2.5 model'),evidence.pm,lang) : ''}
       ${pmModel ? `<p>${pmExplanation}${pilotBounds ? ` ${tr('ขอบเขตทดลอง','Pilot bounds')} ${pilotBounds}.` : ''}</p>` : ''}
+      ${pmModel ? `<p><a href="https://ads.atmosphere.copernicus.eu/datasets/cams-global-atmospheric-composition-forecasts">Copernicus CAMS Global</a> ${tr('ผ่าน','via')} <a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo</a> · <a href="https://open-meteo.com/en/license">CC BY 4.0</a></p>` : ''}
       <p>${tr('แต่ละช่วงใช้ค่าเฉลี่ยรายชั่วโมงครบสามค่า เกณฑ์ 37.5 µg/m³ ใช้คัดกรองเพื่อเตรียมตัว ค่า AQI และมาตรฐานเฉลี่ย 24 ชั่วโมงต้องใช้ข้อมูลตามเกณฑ์ของตน',
         'Each block uses three hourly values. The 37.5 µg/m³ line is a preparation reference. Official AQI and 24-hour standards use their own averaging rules.')}</p>
       ${pmModel ? brief.blocks.map(block => modelEvidence(block,lang)).join('') : ''}
@@ -430,6 +444,7 @@ function renderWhy(brief,selected,lang) {
         'Weather samples every 6° give broad context. Wind paths show air movement and fire detections are historical. These inputs cannot establish smoke arrival or a country’s contribution.')}</p>
       ${selected.provinceWeather ? receiptLine(tr('ฝนรายชั่วโมงที่จุดตัวแทนจังหวัด','Hourly province-sample rain'),evidence.provinceWeather,lang) : ''}
       ${weatherEvidence(selected,lang)}${dailyWeather(brief,lang)}${gaugeWeather(brief.gauge,lang)}
+      ${gaugeStatusNote(gaugeStatus,brief.gauge,lang)}
     </div>
   </details>`
 }
@@ -443,7 +458,7 @@ export function renderHazePin(brief,{ lang='en' }={}) {
   return `${pmBasis(selected.pm,lang)} ${pmNumber(selected.pm.value)} µg/m³${time}`
 }
 
-export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selected.startMs }={}) {
+export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selected.startMs, gaugeStatus }={}) {
   const tr = local(lang), time = selectedTime ?? null
   const selected = brief.blocks.find(block => block.startMs===time) ?? brief.selected
   const index = brief.blocks.findIndex(block => block.startMs===selected.startMs)
@@ -471,7 +486,7 @@ export function renderHazeTimeline(brief,{ lang='en', selectedTime=brief.selecte
       <span>${esc(windText(selected.wind,lang))}${selected.rain ? ' · '+esc(rainText(selected.rain,lang)) : ''}</span></p>
     ${note ? `<p class="haze-rain-note">${esc(note)}</p>` : ''}
     ${dailyFallback(brief,selected,lang)}
-    ${renderTable(brief,lang)}${renderWhy(brief,selected,lang)}
+    ${renderTable(brief,lang)}${renderWhy(brief,selected,lang,gaugeStatus)}
   </section>`
 }
 

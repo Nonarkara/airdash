@@ -7,9 +7,9 @@ assert.ok(start>0&&end>start)
 const receipt={generated_at:'2026-12-12T20:17:00Z',observations:[],countries:[],resources:[]}
 async function run(states){
  let calls=0;const timers=[],nodes={refresh:{},status:{},resources:{}}
- const ctx=vm.createContext({loading:false,data:null,lastError:false,refreshFollowups:0,refreshFollowupTimer:null,byId:id=>nodes[id],paint(){},tr:(th,en)=>en,AbortSignal,
+ const ctx=vm.createContext({hazeEnabled:true,loading:false,data:null,lastError:false,refreshFollowups:0,refreshFollowupTimer:null,byId:id=>nodes[id],paint(){},tr:(th,en)=>en,AbortSignal,
   setTimeout:fn=>{timers.push(fn);return timers.length},clearTimeout(){},
-  fetch:async url=>{assert.equal(url,'/api/region');calls++;return{ok:true,json:async()=>({...receipt,overview_status:states[Math.min(calls-1,states.length-1)]})}}
+  fetch:async url=>{assert.equal(url,'/api/region?view=haze-v1');calls++;return{ok:true,json:async()=>({...receipt,overview_status:states[Math.min(calls-1,states.length-1)]})}}
  })
  vm.runInContext(source.slice(start,end),ctx)
  await ctx.load()
@@ -23,9 +23,11 @@ assert.equal(await run(['refresh_failed']),1,'failure respects server cooldown w
 const paints=[],nodes={refresh:{},status:{},resources:{}}
 let response={ok:true,json:async()=>receipt}
 const retained=vm.createContext({
- loading:false,data:null,lastError:false,refreshFollowups:0,refreshFollowupTimer:15,byId:id=>nodes[id],
+ hazeEnabled:false,loading:false,data:null,lastError:false,refreshFollowups:0,refreshFollowupTimer:15,byId:id=>nodes[id],
  paint(){paints.push({data:retained.data,lastError:retained.lastError})},tr:(_th,en)=>en,AbortSignal,
- setTimeout:()=>{throw Error('unexpected retry')},clearTimeout:()=>{},fetch:async()=>response,
+ setTimeout:()=>{throw Error('unexpected retry')},clearTimeout:()=>{},fetch:async url=>{
+  assert.equal(url,'/api/region');return response
+ },
 })
 vm.runInContext(source.slice(start,end),retained)
 await retained.load()

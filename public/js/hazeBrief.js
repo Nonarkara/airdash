@@ -1,11 +1,11 @@
-import { currentPmReading, displayPmReading } from './pm25Reading.js?v=2.4.146'
-import { regionalRainAt, windAt, WIND_MAX_AGE } from './wind-transport.js?v=2.4.146'
-import { coordinates } from './hazeGeography.js?v=2.4.146'
+import { currentPmReading, displayPmReading } from './pm25Reading.js?v=2.4.147'
+import { regionalRainAt, windAt, WIND_MAX_AGE } from './wind-transport.js?v=2.4.147'
+import { coordinates } from './hazeGeography.js?v=2.4.147'
 import {
   HOUR, PM_MAX_AGE, REPORT_MAX_AGE, createHazePmSampler, createPmHourSampler, frameIndex, freshness,
   hourAt, instant, isConcentration, meanPm, modelDataset, pmMissing, pmReceipt, reportPeriod, reportStatus,
   stationDistance, verifiedProvince,
-} from './hazePm.js?v=2.4.146'
+} from './hazePm.js?v=2.4.147'
 
 export { createHazePmSampler, verifiedProvince }
 export const HAZE_SCREENING_PM = 37.5

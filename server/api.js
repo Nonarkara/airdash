@@ -1,6 +1,7 @@
 import { alignForecastRows, bangkokDate, forecastDates } from './forecastDays.js'
 import { relevantNewsRow } from './newsRelevance.js'
 import { createRegionalHazeOverviewReader } from './regionalOverview.js'
+import { createRegionalGaugeTransport, HAZE_REGION_VIEW, validGaugeGeneration } from './regionalGaugeTransport.js'
 import { dailyProvinceWeather } from './regionalHazeContext.js'
 import { provinceHourlyWeather } from './sources/province-hourly-weather.js'
 import { pmObservationCoverage } from './observationCoverage.js'
@@ -342,6 +343,7 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
     return payload
   }
   const readRegionalOverview = createRegionalHazeOverviewReader(db, regionalDependencies)
+  const regionalGauges = createRegionalGaugeTransport(readRegionalOverview.peek)
   return {
     'GET /api/sensors/health': (req, res, url) => {
       const h = sensorHealth(db)
@@ -1377,7 +1379,19 @@ export function buildRoutes({ db, bus, scheduler, riskEngine, washout, danger, h
     },
 
     // Data-source catalog for integrators + JAXA / remote-sensing reference.
-    'GET /api/region': async (req, res) => json(res, 200, await readRegionalOverview()),
+    'GET /api/region': async (req, res, url) => {
+      const overview = await readRegionalOverview()
+      if (url?.searchParams.get('view') === HAZE_REGION_VIEW) return sendPrebuilt(res, 200, regionalGauges.encodedSummary(overview))
+      json(res, 200, overview)
+    },
+
+    'GET /api/region/gauges': (req, res, url) => {
+      const generation = url.searchParams.get('generation')
+      if (!validGaugeGeneration(generation)) return json(res, 400, { error: 'invalid_generation' })
+      const detail = regionalGauges.detail(generation)
+      if (!detail) return json(res, 409, { error: 'overview_generation_changed' })
+      sendPrebuilt(res, 200, detail)
+    },
 
     // The hourly model outlook on its own, for the main map's horizon.
     //

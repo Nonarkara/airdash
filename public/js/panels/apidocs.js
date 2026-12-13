@@ -11,8 +11,8 @@
 //   2. Every parameter named here is one the handler actually reads.
 //   3. The honesty contract travels with the data.
 //   4. No invented versioning, no invented SLA, no invented auth scheme.
-import { store, on } from '../state.js?v=2.4.146'
-import { escapeHtml } from '../fmt.js?v=2.4.146'
+import { store, on } from '../state.js?v=2.4.147'
+import { escapeHtml } from '../fmt.js?v=2.4.147'
 
 function tr(th, en) { return store.lang === 'th' ? th : en }
 
@@ -206,7 +206,12 @@ function GROUPS() {
           th: 'รายงาน PM2.5 ไทยและสิงคโปร์ ประวัติสถานี 4 ช่วงชั่วโมง ลมและฝนระดับภูมิภาค จุดตรวจพบไฟ และรายงานน้ำท่วม',
           en: 'Thai and Singapore PM reports, four station history slots, regional wind and rain, fire detections and flood reports.',
           note_th: 'haze_schema_version = 1 · regional_pm_status และ province_weather บอกสถานะต้นแบบที่ปิดโดยค่าเริ่มต้น · เวลาเก็บ เวลาใช้งาน และเวลาหมดอายุแยกกัน',
-          note_en: 'haze_schema_version = 1. regional_pm_status and province_weather show pilot availability. Both pilots are off by default. Use fetched_at, valid_times and expires_at separately. retained keeps the original generated_at.' },
+          note_en: 'haze_schema_version = 1. regional_pm_status and province_weather show pilot availability. Both pilots are off by default. Use fetched_at, valid_times and expires_at separately. retained keeps the original generated_at.',
+          params: [['view', false, tr('ใช้ haze-v1 เพื่อแยกสถานีวัดฝน', 'Use haze-v1 to defer rain gauges')]] },
+        { path: '/api/region/gauges',
+          th: 'รายงานสถานีวัดฝนจากภาพรวมที่ตรงกับรหัสชุดข้อมูล ตอบ 409 เมื่อภาพรวมเปลี่ยน',
+          en: 'Rain gauge detail for the matching overview generation. HTTP 409 indicates that the generation has changed.',
+          params: [['generation', true, tr('รหัสจาก rain_gauges.generation', 'Token from rain_gauges.generation')]] },
         { path: '/api/outlook',
           th: 'แบบจำลอง PM2.5 รายชั่วโมงที่จุดกึ่งกลางจังหวัด สูงสุด 48 ชม. พร้อมค่าดิบและขอบเขตการปรับอคติ',
           en: 'Hourly CAMS PM2.5 at Thai province centroids up to 48 h ahead, with raw_values and bias_scope at each point.',

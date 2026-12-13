@@ -29,10 +29,11 @@ export function createRegionalHazeOverviewReader(db, {
     }))]
     const regionalPM = regionalAQ(db, now, border)
     const { frames, points, ...regional_pm_status } = regionalPM
+    const outlook = pollutionOutlook(db, forecastBias(db, { cachedOnly: true }), now)
     return {
       haze_schema_version: 1,
       generated_at: new Date(now).toISOString(), countries: COUNTRIES, resources: REGIONAL_RESOURCES,
-      pollution_outlook: pollutionOutlook(db, forecastBias(db, { cachedOnly: true }), now),
+      pollution_outlook: outlook,
       observations,
       observation_evidence: evidence({
         source_id: 'regional_reports',
@@ -58,7 +59,7 @@ export function createRegionalHazeOverviewReader(db, {
     && border === Boolean(value.regional_pm)
     && hourlyWeather === (value.province_weather?.status !== 'disabled'))
 
-  return async () => {
+  async function readOverview() {
     const overview = await read()
     const now = clock()
     const { regional_pm, regional_pm_status, regional_wind, pollution_outlook, province_weather } = overview
@@ -76,4 +77,6 @@ export function createRegionalHazeOverviewReader(db, {
       province_weather: expireFeed(province_weather, now, { frames: [], byCode: {} }, 'province_hourly_weather_stale'),
     }
   }
+  readOverview.peek = read.peek
+  return readOverview
 }

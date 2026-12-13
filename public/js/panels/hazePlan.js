@@ -1,12 +1,12 @@
-import { buildHazeBrief } from '../hazeBrief.js?v=2.4.146'
-import { renderHazeOutlook } from '../hazeBriefView.js?v=2.4.146'
-import { bangkokDate } from '../forecastDate.js?v=2.4.146'
-import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
+import { buildHazeBrief } from '../hazeBrief.js?v=2.4.147'
+import { renderHazeOutlook } from '../hazeBriefView.js?v=2.4.147'
+import { bangkokDate } from '../forecastDate.js?v=2.4.147'
+import { displayPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.147'
 // Preparation aid: observed/estimated PM, model outlook and upwind-fire evidence
 // stay separate. No smoke arrival time or clean-air destination is invented.
-import { store } from '../state.js?v=2.4.146'
-import { escapeHtml as esc } from '../fmt.js?v=2.4.146'
-import { windBasisLabel, windRowText } from '../wind.js?v=2.4.146'
+import { store } from '../state.js?v=2.4.147'
+import { escapeHtml as esc } from '../fmt.js?v=2.4.147'
+import { windBasisLabel, windRowText } from '../wind.js?v=2.4.147'
 const tr = (th,en) => store.lang === 'th' ? th : en
 const num = v => Number.isFinite(v) ? v.toLocaleString('en-GB',{maximumFractionDigits:1}) : '—'
 export function planningState(pm, forecast, fires) {

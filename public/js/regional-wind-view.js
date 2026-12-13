@@ -1,7 +1,7 @@
-import { windAt, airPath } from './wind-transport.js?v=2.4.146'
-import { windArrowSvg } from './wind.js?v=2.4.146'
-import { escapeHtml as esc } from './fmt.js?v=2.4.146'
-import { HOUR_STEPS, MARK_SEPARATION_PX, CHIP_HEIGHT_PX, clusterMarks, minSeparationPx, zoomForSeparation, focusZoom } from './hour-marks.js?v=2.4.146'
+import { windAt, airPath } from './wind-transport.js?v=2.4.147'
+import { windArrowSvg } from './wind.js?v=2.4.147'
+import { escapeHtml as esc } from './fmt.js?v=2.4.147'
+import { HOUR_STEPS, MARK_SEPARATION_PX, CHIP_HEIGHT_PX, clusterMarks, minSeparationPx, zoomForSeparation, focusZoom } from './hour-marks.js?v=2.4.147'
 export function createRegionalWindView({map,tr,clock,unified=false,onOrigin,onLevel}){
  const vectors=L.layerGroup().addTo(map),track=L.layerGroup().addTo(map)
  let data=null,origin={lat:20,lng:98},offset=0,level='surface',lastPath=[],focusActive=false

@@ -1,6 +1,6 @@
-import { store } from '../state.js?v=2.4.146'
-import { tr } from '../i18n.js?v=2.4.146'
-import { escapeHtml } from '../fmt.js?v=2.4.146'
+import { store } from '../state.js?v=2.4.147'
+import { tr } from '../i18n.js?v=2.4.147'
+import { escapeHtml } from '../fmt.js?v=2.4.147'
 
 const DATA = '/reports/operations-2026-12'
 const groups = {

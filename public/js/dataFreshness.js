@@ -1,6 +1,6 @@
-import { on, store } from './state.js?v=2.4.146'
-import { tr } from './i18n.js?v=2.4.146'
-import { pmCoverage, staleFeed } from './feedAge.js?v=2.4.146'
+import { on, store } from './state.js?v=2.4.147'
+import { tr } from './i18n.js?v=2.4.147'
+import { pmCoverage, staleFeed } from './feedAge.js?v=2.4.147'
 
 const formatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',

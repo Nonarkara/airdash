@@ -4,6 +4,7 @@ const FRESH_MS=5*60000
 const LAST_KNOWN_MS=20*60000
 export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>true){
  let pending=null,failedUntil=0
+ let lastStored, parsed
  function refresh(deferred=false){
   if(pending)return pending
   // Defer background CPU/SQLite work until the previous overview's HTTP
@@ -11,18 +12,28 @@ export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>
   // its heavy continuation before the route can send that previous overview.
   pending=(deferred?new Promise(resolve=>setImmediate(resolve)):Promise.resolve())
    .then(build)
-   .then(payload=>{db.kvSet(REGION_CACHE_KEY,JSON.stringify(payload));failedUntil=0;return payload})
+   .then(payload=>{
+    const stored=JSON.stringify(payload)
+    db.kvSet(REGION_CACHE_KEY,stored)
+    lastStored=stored;parsed=payload;failedUntil=0
+    return payload
+   })
    .catch(error=>{failedUntil=clock()+60000;throw error})
    .finally(()=>{pending=null})
   return pending
  }
- return async()=>{
-  let cached=null,age=Infinity
+ function peek(){
   try{
-   const value=JSON.parse(db.kvGet(REGION_CACHE_KEY)??'null')
+   const stored=db.kvGet(REGION_CACHE_KEY)
+   if(stored!==lastStored){parsed=null;lastStored=stored;parsed=JSON.parse(stored??'null')}
+   const value=parsed
    const elapsed=clock()-Date.parse(value?.generated_at)
-   if(Number.isFinite(elapsed)&&elapsed>=0&&value?.regional_wind&&value?.fires&&Array.isArray(value?.observations)&&accept(value)){cached=value;age=elapsed}
+   if(elapsed>=0&&elapsed<LAST_KNOWN_MS&&value?.regional_wind&&value?.fires&&Array.isArray(value?.observations)&&accept(value))return value
   }catch{}
+  return null
+ }
+ async function read(){
+  const cached=peek(),age=clock()-Date.parse(cached?.generated_at)
   if(cached&&age<FRESH_MS)return cached
   if(cached&&age<LAST_KNOWN_MS){
    if(clock()>=failedUntil)void refresh(true).catch(()=>{})
@@ -31,4 +42,6 @@ export function createRegionalOverviewReader(db,build,clock=Date.now,accept=()=>
   // Do not invent a last-known picture when no recent valid one exists.
   return refresh()
  }
+ read.peek=peek
+ return read
 }

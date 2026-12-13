@@ -1,4 +1,4 @@
-import { currentPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
+import { currentPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.147'
 // Header: national status HERO (JMA-style 5-level verb) + Danger Score
 // chip + minimal toolbar (search / lang / mode / about / ask).
 //
@@ -12,14 +12,14 @@ import { currentPmReading, pmReadingLabel } from '../pm25Reading.js?v=2.4.146'
 //
 // All coloring follows the AQI palette so the only saturated color band
 // on the page tells one consistent story.
-import { on, store, setLang } from '../state.js?v=2.4.146'
-import { tr } from '../i18n.js?v=2.4.146'
-import { openInsightsPane } from '../sensorHealth.js?v=2.4.146'
-import { riskCi } from '../confidence.js?v=2.4.146'
-import { getJson } from '../cache.js?v=2.4.146'
-import { flyToProvince } from '../map.js?v=2.4.146'
-import { showProvinceDetail } from './detail.js?v=2.4.146'
-import { headlineReading } from '../headline.js?v=2.4.146'
+import { on, store, setLang } from '../state.js?v=2.4.147'
+import { tr } from '../i18n.js?v=2.4.147'
+import { openInsightsPane } from '../sensorHealth.js?v=2.4.147'
+import { riskCi } from '../confidence.js?v=2.4.147'
+import { getJson } from '../cache.js?v=2.4.147'
+import { flyToProvince } from '../map.js?v=2.4.147'
+import { showProvinceDetail } from './detail.js?v=2.4.147'
+import { headlineReading } from '../headline.js?v=2.4.147'
 
 // AQI-derived 5-level palette — the same gradient the top stripe uses.
 // Watch (yellow) keeps dark text for contrast.

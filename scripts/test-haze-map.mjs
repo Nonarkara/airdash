@@ -22,7 +22,7 @@ assert.deepEqual(resolveHazeTime(first, [], next), { time: null, reset: true })
 
 const element = () => ({
   value: '', hidden: false, checked: true, dataset: {},
-  append() {}, prepend() {}, focus() {}, setAttribute() {}, removeAttribute() {},
+  append() {}, prepend() {}, focus() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {},
   closest: () => ({}), querySelector: () => null, querySelectorAll: () => [], contains: () => false,
 })
 const elements = new Map()
