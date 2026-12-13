@@ -31,6 +31,17 @@ export function regionalAQEnabled() {
   return process.env.AIRDASH_REGIONAL_AQ_PILOT === '1'
 }
 
+export function regionalAQUrl() {
+  const url = new URL(BASE)
+  for (const [key, value] of Object.entries({
+    latitude: REGIONAL_AQ_POINTS.map(point => point.lat).join(','),
+    longitude: REGIONAL_AQ_POINTS.map(point => point.lng).join(','),
+    domains: 'cams_global', hourly: 'pm2_5', forecast_hours: FORECAST_HOURS,
+    timezone: 'GMT', timeformat: 'unixtime',
+  })) url.searchParams.set(key, value)
+  return url
+}
+
 export function parseRegionalAQ(json, fetchedAt) {
   if (!Array.isArray(json) || json.length !== REGIONAL_AQ_POINTS.length) {
     throw new Error('Regional AQ response location count mismatch')
@@ -59,7 +70,7 @@ export function parseRegionalAQ(json, fetchedAt) {
     const location = `${latitude},${longitude}`
     if (assignments.has(location)) throw new Error('Regional AQ response repeats a grid assignment')
     assignments.add(location)
-    if (row.utc_offset_seconds !== 0 || units?.time !== 'unixtime' || units.pm2_5 !== PM_UNIT) {
+    if (row.utc_offset_seconds !== 0 || units?.time !== 'unixtime' || units.pm2_5?.replace?.('μ', 'µ') !== PM_UNIT) {
       throw new Error('Regional AQ response has unexpected UTC offset or units')
     }
     if (!Array.isArray(hourly?.time) || hourly.time.length !== times.length
@@ -120,13 +131,7 @@ export function createRegionalAQSource({ enabled = regionalAQEnabled(), fetcher 
       if (at - last < INTERVAL_MS) return { seen: 0, added: 0 }
       // Persist attempts, including failures, to prevent retries across restarts.
       db.kvSet(ATTEMPT_KEY, String(at))
-      const url = new URL(BASE)
-      for (const [key, value] of Object.entries({
-        latitude: REGIONAL_AQ_POINTS.map(point => point.lat).join(','),
-        longitude: REGIONAL_AQ_POINTS.map(point => point.lng).join(','),
-        domains: 'cams_global', hourly: 'pm2_5', forecast_hours: FORECAST_HOURS,
-        timezone: 'GMT', timeformat: 'unixtime',
-      })) url.searchParams.set(key, value)
+      const url = regionalAQUrl()
       const receipt = parseRegionalAQ(await fetcher(url.href, { timeoutMs: 60_000, maxRetries: 0 }), isoTime(clock()))
       db.kvSet(REGIONAL_AQ_KEY, JSON.stringify(receipt))
       return { seen: receipt.points.length, added: receipt.points.length }

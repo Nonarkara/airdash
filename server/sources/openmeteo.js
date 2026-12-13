@@ -11,6 +11,27 @@ import { parseProvinceHourlyWeather, provinceHourlyWeatherEnabled, PROVINCE_HOUR
 
 const BASE = 'https://api.open-meteo.com/v1/forecast'
 const MAX_POINTS = 100 // Open-Meteo multi-point limit safety
+const RECOVER_DAILY = 'openmeteo_hourly_retry_daily'
+const daily = 'precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant'
+const current = 'temperature_2m,relative_humidity_2m,apparent_temperature'
+
+export function provinceWeatherUrl(provinces, hourlyWeather = false) {
+  const url = new URL(BASE)
+  url.search = new URLSearchParams({
+    latitude: provinces.map(p => p.lat.toFixed(3)).join(','),
+    longitude: provinces.map(p => p.lng.toFixed(3)).join(','),
+    current, daily, forecast_days: '3', timezone: 'Asia/Bangkok',
+    ...(hourlyWeather && { hourly: PROVINCE_HOURLY_FIELDS.join(','), wind_speed_unit: 'kmh' }),
+  })
+  return url
+}
+
+export function matchesWeatherLocation(row, province, i) {
+  return Number.isFinite(row?.latitude) && Number.isFinite(row?.longitude)
+    && Math.abs(row.latitude - Number(province.lat.toFixed(3))) <= 0.4
+    && Math.abs(row.longitude - Number(province.lng.toFixed(3))) <= 0.4
+    && (row.location_id == null || row.location_id === i) && row.utc_offset_seconds === 25_200
+}
 
 export default {
   name: 'openmeteo',
@@ -25,30 +46,28 @@ export default {
   } = {}) {
     const provinces = allProvinces().slice(0, MAX_POINTS)
 
-    const lats = provinces.map((p) => p.lat.toFixed(3)).join(',')
-    const lngs = provinces.map((p) => p.lng.toFixed(3)).join(',')
-    // daily[]: rain, rain probability, wind — used by stagnation/washout.
-    // current[]: temperature, relative humidity, apparent temperature — used
-    // by the Danger Score to capture heat + hygroscopic-growth modulation of
-    // the live PM2.5 reading. Open-Meteo returns the current-hour value
-    // alongside the daily rollups, no extra cost.
-    // wind_direction_10m_dominant feeds server/smoke.js (fire upwind?) — same call.
-    const daily = 'precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant'
-    const current = 'temperature_2m,relative_humidity_2m,apparent_temperature'
-    const hourly = hourlyWeather ? `&hourly=${PROVINCE_HOURLY_FIELDS.join(',')}&wind_speed_unit=kmh` : ''
-    const url = `${BASE}?latitude=${lats}&longitude=${lngs}&current=${current}&daily=${daily}&forecast_days=3&timezone=Asia%2FBangkok${hourly}`
-    // 77 province centroids in one call can exceed 20s; allow headroom before backoff.
+    const recovering = hourlyWeather && db.kvGet(RECOVER_DAILY) === '1'
+    const combined = hourlyWeather && !recovering
+    const url = provinceWeatherUrl(provinces, combined)
     const requestedAt = clock()
-    const json = await fetcher(url, { timeoutMs: 45_000 })
-    const results = Array.isArray(json) ? json : [json]
-    if (results.length !== provinces.length) throw new Error(`Open-Meteo returned ${results.length} points for ${provinces.length} provinces`)
-
-    const fetched_at = new Date(clock()).toISOString()
+    let results, runs, receivedAt
+    try {
+      const json = await fetcher(url.href, { timeoutMs: 45_000 })
+      results = Array.isArray(json) ? json : [json]
+      if (results.length !== provinces.length) throw new Error('Open-Meteo weather location count mismatch')
+      if (combined && !results.every((row, i) => matchesWeatherLocation(row, provinces[i], i))) {
+        throw new Error('Open-Meteo weather location or timezone mismatch')
+      }
+      receivedAt = clock()
+      runs = results.map(result => dailyForecastSeries(result?.daily?.time, requestedAt, receivedAt))
+      if (!runs.some(Boolean)) throw new Error('Open-Meteo response has no valid daily dates')
+    } catch (error) {
+      if (combined) db.kvSet(RECOVER_DAILY, '1')
+      throw error
+    }
+    const fetched_at = new Date(receivedAt).toISOString()
     const now = fetched_at
     // Issue-hour timestamp: each 3-hour poll stores a fresh forecast row set.
-    const receivedAt = Date.parse(fetched_at)
-    const runs = results.map(result => dailyForecastSeries(result?.daily?.time, requestedAt, receivedAt))
-    if (!runs.some(Boolean)) throw new Error('Open-Meteo response has no valid daily dates')
     let added = 0
     let rainyProvinces = 0
     const bestWashout = []
@@ -116,9 +135,12 @@ export default {
       })
     })
 
-    if (hourlyWeather) {
+    if (recovering) db.kvSet(RECOVER_DAILY, '0')
+    if (combined) {
       const optional = parseProvinceHourlyWeather(results, provinces, requestedAt, receivedAt)
-      if (optional) db.kvSet(PROVINCE_HOURLY_WEATHER_KEY, JSON.stringify(optional))
+      if (optional) {
+        db.kvSet(PROVINCE_HOURLY_WEATHER_KEY, JSON.stringify(optional))
+      }
     }
 
     if (added > 0) {

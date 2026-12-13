@@ -17,6 +17,8 @@ import { CAMS_HOURLY_KEY } from '../server/sources/openmeteo-aq.js'
 import { parseProvinceHourlyWeather, provinceHourlyWeather, PROVINCE_HOURLY_WEATHER_KEY } from '../server/sources/province-hourly-weather.js'
 import { createRegionalAQSource, parseRegionalAQ, regionalAQ, REGIONAL_AQ_KEY, REGIONAL_AQ_POINTS } from '../server/sources/regional-aq.js'
 import { WIND_KEY } from '../server/sources/regional-wind.js'
+import { probeHazeProvider, providerContract } from './check-haze-provider.mjs'
+import { providerBudget } from './haze-provider-budget.mjs'
 
 let now = Date.parse('2026-12-11T20:17:00Z') // Synthetic equivalent of the snapshot clock.
 mock.timers.enable({ apis: ['Date'], now })
@@ -39,6 +41,35 @@ function pilotFixture(at) {
 }
 
 const initial = now
+let probes = 0
+for (const [body, status, wanted] of [
+  [pilotFixture(now), 200, 'partial'], [{ error: true }, 200, 'provider_error'],
+  [{ reason: 'sensitive fixture text' }, 429, 'http_error'],
+]) {
+  if (Array.isArray(body)) body[0].hourly_units.pm2_5 = 'μg/m³'
+  const report = await probeHazeProvider('border', {
+    clock, approvedHash: providerContract('border').schema_hash,
+    transport: async (url, init) => {
+      assert.equal(new URL(url).hostname, 'air-quality-api.open-meteo.com')
+      assert.equal(init.redirect, 'error')
+      probes++
+      return Response.json(body, { status })
+    },
+  })
+  assert.equal(report.status, wanted)
+  assert.equal(report.evidence, 'synthetic')
+  assert.ok(!JSON.stringify(report).includes('sensitive fixture text'))
+}
+await assert.rejects(probeHazeProvider('border', { transport: () => assert.fail('unapproved request') }), /approval/)
+assert.equal(probes, 3)
+assert.equal(providerBudget().nominal_location_requests_per_day, 868)
+assert.equal(providerBudget({ border: true, hourlyWeather: true }).nominal_location_requests_per_day, 994)
+assert.equal(providerBudget({ approved: true }).status, 'unknown')
+const zero = { minute: 0, hour: 0, day: 0, month: 0 }
+const assumed = { approved: true, other: zero, extraAttempts: zero, limits: { minute: 600, hour: 5000, day: 10000, month: 300000 },
+  weights: { weather: 77, thailand_aq: 77, regional_wind: 63 } }
+assert.equal(providerBudget(assumed).totals.minute.worst, 868)
+assert.equal(providerBudget(assumed).status, 'over_budget')
 let calls = 0
 const disabled = createRegionalAQSource({ enabled: false, clock })
 assert.deepEqual(createScheduler({ db, sources: [disabled] }).health(), {})
@@ -115,6 +146,7 @@ const weatherRows = (at, hourlyEnabled = true) => {
   return provinces.map((p, index) => ({
     latitude: p.lat, longitude: p.lng, location_id: index, utc_offset_seconds: 25_200,
     daily: { time: dates, precipitation_sum: [0, 5, 20], precipitation_probability_max: [0, 25, 80] },
+    current: { temperature_2m: 23 },
     ...(hourlyEnabled && {
       hourly_units: { time: 'iso8601', precipitation: 'mm', precipitation_probability: '%',
         wind_speed_10m: 'km/h', wind_direction_10m: '°' },
@@ -127,6 +159,12 @@ const weatherRows = (at, hourlyEnabled = true) => {
     }),
   }))
 }
+const probeWeather = await probeHazeProvider('weather', {
+  approvedHash: providerContract('weather').schema_hash, clock,
+  transport: async () => Response.json(weatherRows(now)),
+})
+assert.equal(probeWeather.status, 'partial')
+assert.equal(probeWeather.points, 77)
 const collectWeather = async (flag, rows) => {
   let requests = 0
   const result = await openmeteo.run({ db, bus: { publish() {} }, alerts: { considerReading() {} } }, {
@@ -144,6 +182,18 @@ assert.equal(provinceHourlyWeather(db, now, null, false).status, 'disabled')
 setClock(now + HOUR_MS)
 assert.ok((await collectWeather(true, weatherRows(now, false))).added, 'missing optional hourly slots leave daily writes working')
 assert.equal(db.kvGet(PROVINCE_HOURLY_WEATHER_KEY), null)
+const displaced = weatherRows(now)
+displaced[0].location_id = -1
+await assert.rejects(collectWeather(true, displaced), /location or timezone/)
+let recoveryCalls = 0
+await openmeteo.run({ db, bus: { publish() {} }, alerts: { considerReading() {} } }, {
+  clock, hourlyWeather: true, fetcher: async href => {
+    recoveryCalls++
+    assert.equal(new URL(href).searchParams.has('hourly'), false)
+    return weatherRows(now, false)
+  },
+})
+assert.equal(recoveryCalls, 1)
 const malformed = weatherRows(now)
 malformed[0].hourly_units.precipitation = 'inch'
 malformed[1].longitude += 2
