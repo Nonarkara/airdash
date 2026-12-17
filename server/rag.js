@@ -1,5 +1,4 @@
-// LLM chat over live data, via NVIDIA NIM's OpenAI-compatible API (free
-// tier). The LLM never invents numbers: every figure is injected from SQLite
+// LLM chat over live data via local Ollama or NVIDIA NIM. The LLM never invents numbers: every figure is injected from SQLite
 // into a FACTS block; curated knowledge notes are retrieved by embedding
 // similarity. Degrades to a structured non-LLM summary when the API key is
 // missing or the service is unreachable.
@@ -11,6 +10,10 @@ import { classifyOni } from './sources/enso.js'
 
 export function createRag({ db, riskEngine, washout, faq }) {
   const o = CONFIG.llm
+  const localChat = o.provider === 'ollama'
+  const chatBase = localChat ? o.ollamaBase : o.base
+  const chatModel = localChat ? o.ollamaChatModel : o.chatModel
+  const thinking = localChat ? { reasoning_effort: 'none' } : { chat_template_kwargs: { enable_thinking: false } }
   let probe = { reachable: false, checkedAt: 0 }
 
   // Key lives in the environment or the DB's kv table — never in committed
@@ -26,44 +29,39 @@ export function createRag({ db, riskEngine, washout, faq }) {
     const ttl = probe.reachable ? o.probeTtlMs : 20_000
     if (!force && Date.now() - probe.checkedAt < ttl) return shape()
     const key = apiKey()
-    if (!key) {
-      probe = { reachable: false, checkedAt: Date.now() }
-      return shape()
+    async function check(base, path, body, authorization) {
+      try {
+        const headers = { 'content-type': 'application/json' }
+        if (authorization) headers.authorization = `Bearer ${authorization}`
+        const response = await fetch(`${base}/${path}`, {
+          method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(12_000),
+        })
+        if (!response.ok) {
+          await response.body?.cancel()
+          return false
+        }
+        const data = await response.json()
+        return path === 'embeddings' ? Boolean(data?.data?.[0]?.embedding?.length)
+          : Boolean(data?.choices?.[0]?.message?.content?.trim())
+      } catch { return false }
     }
-    try {
-      // A model catalog can stay green after inference endpoints retire.
-      const res = await fetch(`${o.base}/models`, {
-        headers: { authorization: `Bearer ${key}` },
-        signal: AbortSignal.timeout(5000),
-      })
-      const check = async (path, body) => {
-        try {
-          const response = await fetch(`${o.base}/${path}`, {
-            method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-            body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
-          })
-          const data = response.ok ? await response.json() : null
-          if (!response.ok) await response.body?.cancel()
-          return path === 'embeddings' ? Array.isArray(data?.data?.[0]?.embedding) : Array.isArray(data?.choices)
-        } catch { return false }
-      }
-      const [hasChat, hasEmbed] = res.ok ? await Promise.all([
-        check('chat/completions', { model: o.chatModel, messages: [{ role: 'user', content: 'Reply OK.' }], max_tokens: 1, stream: false, chat_template_kwargs: { enable_thinking: false } }),
-        check('embeddings', { model: o.embedModel, input: ['AirDash capability check'], input_type: 'query', encoding_format: 'float', truncate: 'END' }),
-      ]) : [false, false]
-      await res.body?.cancel()
-      probe = { reachable: hasChat || hasEmbed, hasChat, hasEmbed, checkedAt: Date.now() }
-      if (!res.ok) log('warn', 'NIM probe failed', { status: res.status })
-    } catch (err) {
-      probe = { reachable: false, checkedAt: Date.now() }
-      log('warn', 'NIM unreachable', { error: String(err?.message ?? err) })
-    }
+    // Query the inference endpoints. A listed model may be unavailable to this account.
+    const [hasChat, hasEmbed] = await Promise.all([
+      (localChat || key) ? check(chatBase, 'chat/completions', {
+        model: chatModel, messages: [{ role: 'user', content: 'Reply with OK.' }],
+        max_tokens: 8, stream: false, ...thinking,
+      }, localChat ? null : key) : false,
+      key ? check(o.base, 'embeddings', {
+        model: o.embedModel, input: ['AirDash capability check'], input_type: 'query', encoding_format: 'float', truncate: 'END',
+      }, key) : false,
+    ])
+    probe = { reachable: hasChat || hasEmbed, hasChat, hasEmbed, checkedAt: Date.now() }
     return shape()
   }
   function shape() {
     return { reachable: probe.reachable ?? false, hasChat: probe.hasChat ?? false,
-             hasEmbed: probe.hasEmbed ?? false, chatModel: o.chatModel, embedModel: o.embedModel,
-             configured: Boolean(apiKey()), checked_at: probe.checkedAt ? new Date(probe.checkedAt).toISOString() : null,
+             hasEmbed: probe.hasEmbed ?? false, chatModel, embedModel: o.embedModel, provider: localChat ? 'ollama' : 'nim',
+             configured: localChat || Boolean(apiKey()), checked_at: probe.checkedAt ? new Date(probe.checkedAt).toISOString() : null,
              capability_basis: 'inference-endpoints' }
   }
 
@@ -299,7 +297,7 @@ Answer in ${langName}. Be direct, calm, and factual — a duty officer's voice.
 
 Hard rules:
 - Use ONLY the numbers and facts in the FACTS and KNOWLEDGE blocks. NEVER estimate, extrapolate, or invent values.
-- If the answer is not in FACTS/KNOWLEDGE, say you don't have that data and point to the closest thing you DO have.
+- If the answer is not in FACTS/KNOWLEDGE, say you don't have that data. For questions about a specific place, leave missing local measurements unknown. Only mention another place's measurements if the question asks for a comparison.
 - The watch score is a heuristic indicator from live data, NOT a forecast. Say so when asked about the future.
 - Thai AQI 2023 PM2.5 lines: ≤15 very good, ≤25 good, ≤37.5 moderate, 37.5–75 starts affecting health, >75 affecting health. Never call ≤25 dangerous.
 - Washout numbers are expectations from wet-deposition ratios, not measurements — say "expected" when citing them.
@@ -311,7 +309,7 @@ Hard rules:
   // ── Chat endpoint ──────────────────────────────────────────────────────────
   async function chat({ req, message, lang, res }) {
     const t0 = Date.now()
-    const s = await status()
+    const s = localChat ? shape() : await status()
     const facts = buildFacts(message)
 
     // Log the question immediately (even if everything else fails).
@@ -342,7 +340,7 @@ Hard rules:
       }
     }
 
-    if (!s.reachable || !s.hasChat) {
+    if (!localChat && (!s.reachable || !s.hasChat)) {
       // Honest fallback: structured live summary, no generation.
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
       res.end(JSON.stringify({
@@ -368,12 +366,13 @@ Hard rules:
       ? `\n\nKNOWLEDGE:\n${knowledge.map((k) => `[${k.title}]\n${k.content}`).join('\n---\n')}` : ''
 
     let upstream
-    try { upstream = await fetch(`${o.base}/chat/completions`, {
+    try { upstream = await fetch(`${chatBase}/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey()}` },
+      headers: localChat ? { 'content-type': 'application/json' }
+        : { 'content-type': 'application/json', authorization: `Bearer ${apiKey()}` },
       body: JSON.stringify({
-        model: o.chatModel,
-        chat_template_kwargs: { enable_thinking: false },
+        model: chatModel,
+        ...thinking,
         stream: true,
         temperature: o.temperature,
         max_tokens: o.maxTokens,
@@ -384,11 +383,11 @@ Hard rules:
       }),
       signal: AbortSignal.timeout(120_000),
     })
-    } catch (err) { log('warn', 'NIM chat unreachable', { error: String(err?.message ?? err) }) }
+    } catch (err) { log('warn', 'chat provider unreachable', { error: String(err?.message ?? err) }) }
     if (!upstream?.ok || !upstream.body) {
       probe.hasChat = false
       await upstream?.body?.cancel()
-      log('error', 'NIM chat failed', { status: upstream?.status ?? null })
+      log('error', 'chat provider failed', { status: upstream?.status ?? null })
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
       res.end(JSON.stringify({ offline: true, note_th: 'บริการ AI ตอบไม่สำเร็จ', note_en: 'AI service failed to respond', facts }))
       if (faq) faq.recordOutcome({
@@ -399,7 +398,6 @@ Hard rules:
       return
     }
 
-    probe.hasChat = true
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
     const decoder = new TextDecoder()
     let buffer = ''
@@ -427,6 +425,8 @@ Hard rules:
             const obj = JSON.parse(payload)
             const delta = obj?.choices?.[0]?.delta?.content
             if (delta) {
+              probe.hasChat = true
+              probe.reachable = true
               responseLen += delta.length
               res.write(`data: ${JSON.stringify({ delta })}\n\n`)
             }

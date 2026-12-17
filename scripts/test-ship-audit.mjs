@@ -52,7 +52,40 @@ try{
  await test('chat and embedding health are checked independently',async()=>{globalThis.fetch=async url=>String(url).endsWith('/models')?Response.json({data:[]}):String(url).endsWith('/embeddings')?Response.json({data:[{index:0,embedding:[1,2]}]}):new Response('retired',{status:410});const s=await makeRag().probe(true);assert.equal(s.hasEmbed,true);assert.equal(s.hasChat,false)})
  await test('embedding batches retain input order even when provider reorders rows',async()=>{globalThis.fetch=async()=>Response.json({data:[{index:1,embedding:[3,4]},{index:0,embedding:[1,2]}]});assert.deepEqual(await makeRag().embed(['a','b']),[[1,2],[3,4]])})
  await test('missing/malformed embedding rows are rejected',async()=>{globalThis.fetch=async()=>Response.json({data:[{index:0,embedding:[1,null]}]});await assert.rejects(makeRag().embed(['a']),/invalid vector batch/)})
- await test('a transport failure during chat returns the factual fallback',async()=>{globalThis.fetch=async url=>String(url).endsWith('/models')?Response.json({data:[]}):String(url).endsWith('/embeddings')?Response.json({data:[{index:0,embedding:[1,2]}]}):Response.json({choices:[]});const r=makeRag();await r.probe(true);globalThis.fetch=async()=>{throw new Error('test connection failure')};const res={writeHead(code){this.code=code},end(body){this.body=JSON.parse(body)}};await r.chat({req:{headers:{}},message:'Air quality',lang:'en',res});assert.equal(res.code,200);assert.equal(res.body.offline,true);assert.match(res.body.facts,/No current PM data/);assert.equal(r.status().hasChat,false)})
+ await test('a transport failure during chat returns the factual fallback',async()=>{globalThis.fetch=async url=>String(url).endsWith('/models')?Response.json({data:[]}):String(url).endsWith('/embeddings')?Response.json({data:[{index:0,embedding:[1,2]}]}):Response.json({choices:[{message:{content:'OK'}}]});const r=makeRag();await r.probe(true);globalThis.fetch=async()=>{throw new Error('test connection failure')};const res={writeHead(code){this.code=code},end(body){this.body=JSON.parse(body)}};await r.chat({req:{headers:{}},message:'Air quality',lang:'en',res});assert.equal(res.code,200);assert.equal(res.body.offline,true);assert.match(res.body.facts,/No current PM data/);assert.equal(r.status().hasChat,false)})
+ await test('local chat works without sending a NIM credential to Ollama', async () => {
+   const previous = CONFIG.llm.provider
+   CONFIG.llm.provider = 'ollama'
+   try {
+     let streamCalls = 0
+     globalThis.fetch = async (url, request) => {
+       const payload = JSON.parse(request.body)
+       if (String(url).endsWith('/embeddings')) {
+         assert.equal(request.headers.authorization, 'Bearer test-only-key')
+         return Response.json({ data: [{ index: 0, embedding: [1, 2] }] })
+       }
+       assert.equal(url, `${CONFIG.llm.ollamaBase}/chat/completions`)
+       assert.equal(request.headers.authorization, undefined)
+       assert.equal(payload.reasoning_effort, 'none')
+       assert.equal(payload.model, CONFIG.llm.ollamaChatModel)
+       if (!payload.stream) return Response.json({ choices: [{ message: { content: 'OK' } }] })
+       streamCalls++
+       return new Response('data: {"choices":[{"delta":{"content":"No current PM data."}}]}\n\ndata: [DONE]\n\n')
+     }
+     const rag = makeRag()
+     const status = await rag.probe(true)
+     assert.equal(status.hasChat, true)
+     assert.equal(status.provider, 'ollama')
+     assert.equal(status.hasEmbed, true)
+     const res = { frames: [], writeHead(code) { this.code = code }, write(chunk) { this.frames.push(chunk) }, end() {} }
+     await rag.chat({ req: { headers: {} }, message: 'Air quality', lang: 'en', res })
+     assert.equal(streamCalls, 1)
+     assert.equal(res.code, 200)
+     assert.match(res.frames.join(''), /No current PM data/)
+   } finally {
+     CONFIG.llm.provider = previous
+   }
+ })
  await test('missing ENSO never becomes a fabricated neutral ONI reading',()=>assert.doesNotMatch(makeRag().buildFacts('air'),/ONI 0\.0/))
 }finally{globalThis.fetch=realFetch}
 await test('file removed between stat and open cannot crash the process',async()=>{const folder=mkdtempSync(join(tmpdir(),'airdash-file-'));try{const file=join(folder,'sample.txt');writeFileSync(file,'sample');const res=new Writable({write(c,e,cb){cb()}});res.writeHead=()=>{};const closed=new Promise(resolve=>res.on('close',resolve));assert.equal(sendFile(res,file),true);unlinkSync(file);await closed;assert.equal(sendFile(res,folder),false)}finally{rmdirSync(folder)}})

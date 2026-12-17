@@ -199,11 +199,15 @@ export const CONFIG = {
   // LINE channel.
   lineNotifyEnabled: false,
 
-  // Cloud LLM via NVIDIA NIM (free tier, OpenAI-compatible API). The API key
+  // Chat can use local Ollama. NVIDIA NIM remains the default chat provider
+  // and the provider for the existing embedding index. The NIM key
   // is NOT stored here (this file is committed) — it's read at runtime from
   // the NVIDIA_NIM_KEY env var, or the DB kv table ('nim_api_key', set via
   // `node scripts/set-llm-key.mjs <key>`).
   llm: {
+    provider: process.env.LLM_PROVIDER || 'nim',
+    ollamaBase: process.env.OLLAMA_BASE || 'http://127.0.0.1:11434/v1',
+    ollamaChatModel: process.env.OLLAMA_CHAT_MODEL || 'gemma4:e4b-it-qat',
     base: process.env.NIM_BASE || 'https://integrate.api.nvidia.com/v1',
     chatModel: process.env.NIM_CHAT_MODEL || 'nvidia/nemotron-3-super-120b-a12b',
     embedModel: process.env.NIM_EMBED_MODEL || 'nvidia/nemotron-3-embed-1b',

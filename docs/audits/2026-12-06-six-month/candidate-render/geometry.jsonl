@@ -1,0 +1,28 @@
+{"key": "ops-390-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "region-390-th", "status": "unverified", "error": "Page.wait_for_function: Timeout 20000ms exceeded."}
+{"key": "paper-390-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "story-390-th", "status": "captured", "base": {"lang": "th", "overflow": 0, "status": null, "portion": 0, "boxes": {"header": [8, 8, 374, 72], "#sheettabs": null, "#ticker": null, "#ranking": null, ".rank-row-open": null, ".citizen-geo-btn": null, ".citizen-geo-lbl": null, ".citizen-geo-sub": null, "#regional-map": null, ".map-evidence": null, ".region-map-toolbar": null, "#wind-dialog": null, ".pp-bar": null, ".pp-view": null, ".pp-view canvas": null}}}
+{"key": "ops-1024-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "region-1024-th", "status": "unverified", "error": "Page.wait_for_function: Timeout 20000ms exceeded."}
+{"key": "paper-1024-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "story-1024-th", "status": "captured", "base": {"lang": "th", "overflow": 0, "status": null, "portion": 0, "boxes": {"header": [8, 8, 1008, 68], "#sheettabs": null, "#ticker": null, "#ranking": null, ".rank-row-open": null, ".citizen-geo-btn": null, ".citizen-geo-lbl": null, ".citizen-geo-sub": null, "#regional-map": null, ".map-evidence": null, ".region-map-toolbar": null, "#wind-dialog": null, ".pp-bar": null, ".pp-view": null, ".pp-view canvas": null}}}
+{"key": "ops-1440-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "region-1440-th", "status": "unverified", "error": "Page.wait_for_function: Timeout 20000ms exceeded."}
+{"key": "paper-1440-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "story-1440-th", "status": "captured", "base": {"lang": "th", "overflow": 0, "status": null, "portion": 0, "boxes": {"header": [0, 0, 1440, 53], "#sheettabs": null, "#ticker": null, "#ranking": null, ".rank-row-open": null, ".citizen-geo-btn": null, ".citizen-geo-lbl": null, ".citizen-geo-sub": null, "#regional-map": null, ".map-evidence": null, ".region-map-toolbar": null, "#wind-dialog": null, ".pp-bar": null, ".pp-view": null, ".pp-view canvas": null}}}
+{"key": "ops-320-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "ops-770-th", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "ops-390-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "region-390-en", "status": "unverified", "error": "Page.wait_for_function: Timeout 20000ms exceeded."}
+{"key": "paper-390-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "story-390-en", "status": "captured", "base": {"lang": "th", "overflow": 0, "status": null, "portion": 0, "boxes": {"header": [8, 8, 374, 68], "#sheettabs": null, "#ticker": null, "#ranking": null, ".rank-row-open": null, ".citizen-geo-btn": null, ".citizen-geo-lbl": null, ".citizen-geo-sub": null, "#regional-map": null, ".map-evidence": null, ".region-map-toolbar": null, "#wind-dialog": null, ".pp-bar": null, ".pp-view": null, ".pp-view canvas": null}}}
+{"key": "ops-1024-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "region-1024-en", "status": "unverified", "error": "Page.wait_for_function: Timeout 20000ms exceeded."}
+{"key": "paper-1024-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "story-1024-en", "status": "captured", "base": {"lang": "th", "overflow": 0, "status": null, "portion": 0, "boxes": {"header": [8, 8, 1008, 72], "#sheettabs": null, "#ticker": null, "#ranking": null, ".rank-row-open": null, ".citizen-geo-btn": null, ".citizen-geo-lbl": null, ".citizen-geo-sub": null, "#regional-map": null, ".map-evidence": null, ".region-map-toolbar": null, "#wind-dialog": null, ".pp-bar": null, ".pp-view": null, ".pp-view canvas": null}}}
+{"key": "ops-1440-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "region-1440-en", "status": "unverified", "error": "Page.wait_for_function: Timeout 20000ms exceeded."}
+{"key": "paper-1440-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "story-1440-en", "status": "captured", "base": {"lang": "th", "overflow": 0, "status": null, "portion": 0, "boxes": {"header": [8, 8, 1424, 72], "#sheettabs": null, "#ticker": null, "#ranking": null, ".rank-row-open": null, ".citizen-geo-btn": null, ".citizen-geo-lbl": null, ".citizen-geo-sub": null, "#regional-map": null, ".map-evidence": null, ".region-map-toolbar": null, "#wind-dialog": null, ".pp-bar": null, ".pp-view": null, ".pp-view canvas": null}}}
+{"key": "ops-320-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
+{"key": "ops-770-en", "status": "unverified", "error": "Locator.wait_for: Timeout 32000ms exceeded."}
